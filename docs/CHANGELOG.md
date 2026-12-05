@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(scheduler): job ledger in the database: scheduled jobs are running, done or failed with attempts and a retry time (2, 10, 30 minutes, 4 tries), via `claim_job` and `finish_job` (migration 0060, Task 19.2)
 - fix(notes): handwriting is drawn on light paper in every theme, so black ink no longer vanishes in dark mode; ink colours and the paper live in `src/lib/ink/paper.ts` (Task 19.1)
 - fix(test): agenda empty-state test pins its date, so Christmas no longer breaks it every December.
 - release: phase 16 (every link becomes an explained reading item, unreadable ones say why, topics that collate themselves, Library → Topics, reading suggestions in free slots) on dev

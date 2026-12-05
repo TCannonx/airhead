@@ -1776,3 +1776,7 @@ Decisions and library versions, newest first.
 ## Ink on light paper (Task 19.1, 2026-12-05)
 
 - The handwritten page (editor, read-only view, image render for summaries) is always light paper `#fdfcf7` with a faint dot grid, set inline so it never follows the theme. Commit 7d27641 had moved it to `bg-surface`, which made black ink invisible in dark mode. All four stored ink colours (and the legacy ones) reach 4.5:1 on the paper, so no render-time `legacyInk` mapping was needed. Text boxes use the first ink colour, not `text-fg`. Typed notes keep the theme (`.ah-note-page` already existed).
+
+## Job ledger (Task 19.2, 2026-12-05)
+
+- Migration 0060 drops and recreates `claim_job` (0009 had parameters `p_user_id`, `p_local_date`; Postgres cannot rename parameters in place, and nothing in the code calls it yet). New columns all have defaults, so the scheduler current `job_runs` upsert keeps working until Task 19.3 switches it to `claim_job`/`finish_job`. Both functions are `service_role` only. Retry backoff is 2, 10, 30 minutes; a running job quiet for 10 minutes counts as stale; 4 attempts at most.
