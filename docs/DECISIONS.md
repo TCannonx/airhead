@@ -1780,3 +1780,7 @@ Decisions and library versions, newest first.
 ## Job ledger (Task 19.2, 2026-12-05)
 
 - Migration 0060 drops and recreates `claim_job` (0009 had parameters `p_user_id`, `p_local_date`; Postgres cannot rename parameters in place, and nothing in the code calls it yet). New columns all have defaults, so the scheduler current `job_runs` upsert keeps working until Task 19.3 switches it to `claim_job`/`finish_job`. Both functions are `service_role` only. Retry backoff is 2, 10, 30 minutes; a running job quiet for 10 minutes counts as stale; 4 attempts at most.
+
+## Scheduler runs jobs through the ledger (Task 19.3, 2026-12-05)
+
+- `runTick` claims via `claim_job` and reports each outcome with `finish_job`. The one-AI-job-per-tick flag (`AI_JOBS`) spans all users and is checked before claiming, so a skipped AI job is never claimed and stays due for the next tick. Non-AI jobs that run inline (evening review, checklist, slip, leave run-out) also call `finish_job(ok)` at the end of their block, otherwise they would look stale after 10 minutes and run again. A failed job's follow-up work (the digest round-up after the brief) still runs.
