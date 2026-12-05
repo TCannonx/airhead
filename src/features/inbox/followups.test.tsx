@@ -68,7 +68,7 @@ describe('Questions for you (Task 12.2)', () => {
   it('shows the question, the note it came from and quick answers; a quick answer becomes a linked capture', async () => {
     const { ev, f } = await seed();
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const list = await screen.findByRole('list', { name: 'Questions for you' });
     expect(within(list).getByText('Who are the sandwiches for?')).toBeVisible();
     expect(within(list).getByText(`From “${NOTE}”`)).toBeVisible();
@@ -98,7 +98,7 @@ describe('Questions for you (Task 12.2)', () => {
   it('a typed answer is sent; an empty one cannot be', async () => {
     const { f } = await seed({ options: [] });
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const send = await screen.findByRole('button', { name: 'Send' });
     expect(send).toBeDisabled();
     await user.type(
@@ -115,7 +115,7 @@ describe('Questions for you (Task 12.2)', () => {
   it('Dismiss closes the question and records a correction', async () => {
     const { cap, f } = await seed();
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     await user.click(
       await screen.findByRole('button', { name: 'Dismiss: Who are the sandwiches for?' }),
     );
@@ -142,7 +142,7 @@ describe('Questions for you (Task 12.2)', () => {
     await seed({ question: 'How many people?' });
     renderAt('/today');
     const card = await screen.findByRole('link', { name: /Airhead has 2 questions/ });
-    expect(card).toHaveAttribute('href', '/inbox');
+    expect(card).toHaveAttribute('href', '/suggestions');
   });
 
   it('Today shows no card with no open questions', async () => {

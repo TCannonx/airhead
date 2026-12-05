@@ -113,7 +113,7 @@ describe('Send to Workshop (Task 11.2)', () => {
     await save(d, 'captures', newCapture(U, { text: 'plan the attic' }));
     d.close();
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const unsorted = await screen.findByRole('list', { name: 'Unsorted' });
     await user.click(await within(unsorted).findByRole('button', { name: 'Send to Workshop' }));
     const flesh = await screen.findByRole('list', { name: 'To flesh out' });

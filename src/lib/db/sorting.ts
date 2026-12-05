@@ -153,3 +153,6 @@ export async function resolveSuggestion(
 /** Unsure items waiting for a tap in the Inbox (date suggestions live on Today). */
 export const isInboxSuggestion = (i: Item) =>
   i.status === 'suggested' && !i.deleted_at && i.type !== 'event';
+
+/** Captures still waiting for sorting (needs_review ones show as suggestions instead). */
+export const INBOX_WAITING = new Set(['unsorted', 'failed']);

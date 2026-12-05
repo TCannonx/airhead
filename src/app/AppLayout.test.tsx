@@ -1,12 +1,13 @@
 import { act, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AppLockProvider } from '../features/applock/AppLockProvider';
 import { AuthProvider } from '../lib/auth/AuthProvider';
 import { DataProvider } from '../lib/db/DataProvider';
-import { localServices } from '../lib/auth/localAuth';
+import { LOCAL_USER_ID, localServices } from '../lib/auth/localAuth';
+import { openUserDb } from '../lib/db/db';
+import { newCapture, newItem, save } from '../lib/db/repository';
 import { routes } from './routes';
 
 function setWidth(width: number) {
@@ -27,10 +28,15 @@ function renderAt(width: number, path = '/capture') {
   );
 }
 
-const TABS = ['Capture', 'Today', 'Inbox', 'Library', 'Insights'];
+const TABS = ['Capture', 'Today', 'Library', 'Ask'];
+
+beforeEach(async () => {
+  localStorage.clear();
+  await openUserDb(LOCAL_USER_ID).delete();
+});
 
 describe('AppLayout', () => {
-  it('phone (< 768 px): bottom tabs, no sidebar, no side panel', () => {
+  it('phone shows four tabs in order', () => {
     renderAt(390);
     const tabs = screen.getByRole('navigation', { name: 'Tabs' });
     expect(
@@ -44,14 +50,14 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('iPad (768-1279 px): sidebar plus one main pane', () => {
+  it('tablet sidebar has the four tabs, Calendar and Settings', () => {
     renderAt(1024);
     const sidebar = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(
       within(sidebar)
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Capture', 'Today', 'Calendar', 'Inbox', 'Library', 'Insights', 'Settings']);
+    ).toEqual(['Capture', 'Today', 'Calendar', 'Library', 'Ask', 'Settings']);
     expect(screen.queryByRole('navigation', { name: 'Tabs' })).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Side panel' })).not.toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
@@ -86,18 +92,61 @@ describe('AppLayout', () => {
   });
 
   // Insights is a Lab, so its route is tested in labs.test.tsx.
-  it.each(['Today', 'Inbox', 'Library', 'Settings'])('routes to %s', (name) => {
+  it.each(['Today', 'Library', 'Ask', 'Settings'])('routes to %s', (name) => {
     renderAt(1024, `/${name.toLowerCase()}`);
     expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
   });
 
-  it('the Inbox tab shows a badge for captures waiting, without changing its name', async () => {
+  it('no Inbox or Insights tab', () => {
     renderAt(390);
     const tabs = screen.getByRole('navigation', { name: 'Tabs' });
-    expect(within(tabs).queryByTestId('badge')).not.toBeInTheDocument();
-    await userEvent.type(await screen.findByLabelText('Capture'), 'ring the plumber{Enter}');
-    const inbox = within(tabs).getByRole('link', { name: 'Inbox' });
-    expect(await within(inbox).findByTestId('badge')).toHaveTextContent('1');
+    expect(within(tabs).queryByRole('link', { name: 'Inbox' })).not.toBeInTheDocument();
+    expect(within(tabs).queryByRole('link', { name: 'Insights' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Calendar' })).not.toBeInTheDocument();
+  });
+
+  it.each(['/capture', '/today', '/library'])(
+    'settings gear in the header on Capture, Today and Library (%s)',
+    (path) => {
+      renderAt(390, path);
+      expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    },
+  );
+
+  it('Today reaches Calendar on the phone until Events links to it', () => {
+    renderAt(390, '/today');
+    expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute('href', '/calendar');
+  });
+
+  it('badge counts suggestions and unfiled', async () => {
+    const d2 = openUserDb(LOCAL_USER_ID);
+    await save(d2, 'captures', newCapture(LOCAL_USER_ID, { text: 'ring the plumber' }));
+    await save(
+      d2,
+      'items',
+      newItem(LOCAL_USER_ID, { type: 'event', title: 'Dentist?', status: 'suggested' }),
+    );
+    renderAt(390);
+    const tabs = screen.getByRole('navigation', { name: 'Tabs' });
+    const today = within(tabs).getByRole('link', { name: 'Today' });
+    expect(await within(today).findByTestId('badge')).toHaveTextContent('2');
+    expect(within(tabs).getByRole('link', { name: 'Library' })).not.toHaveTextContent('2');
+  });
+
+  it('/inbox redirects to /suggestions', async () => {
+    setWidth(1024);
+    const router = createMemoryRouter(routes, { initialEntries: ['/inbox'] });
+    render(
+      <AuthProvider services={localServices()}>
+        <DataProvider userId="00000000-0000-4000-8000-000000000001">
+          <AppLockProvider>
+            <RouterProvider router={router} />
+          </AppLockProvider>
+        </DataProvider>
+      </AuthProvider>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/suggestions');
   });
 
   it('pages get the shared header: one h1 per page', () => {

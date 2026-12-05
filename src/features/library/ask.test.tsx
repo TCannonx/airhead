@@ -59,7 +59,7 @@ describe('Ask Airhead (Task 7.10)', () => {
     const item = await save(d, 'items', newItem(U, { type: 'idea', title: 'Budget review' }));
     d.close();
     const { service, questions } = fakeAsk(item.id);
-    const router = renderAt('/library', { ...localServices(), ask: service });
+    const router = renderAt('/ask', { ...localServices(), ask: service });
     const user = userEvent.setup();
     expect(await screen.findByText(/One AI call, ≈ €0\.002/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Question'), 'What happened to travel?');
@@ -71,7 +71,7 @@ describe('Ask Airhead (Task 7.10)', () => {
   });
 
   it('the thorough model can be chosen and is remembered (synced setting)', async () => {
-    renderAt('/library', { ...localServices(), ask: fakeAsk('x').service });
+    renderAt('/ask', { ...localServices(), ask: fakeAsk('x').service });
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByLabelText(/Answer with/), 'large');
     expect(await screen.findByText(/One AI call, ≈ €0\.01/)).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('Ask Airhead (Task 7.10)', () => {
 
   it('offline it points to search; local mode explains the server is needed', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
-    renderAt('/library', { ...localServices(), ask: fakeAsk('x').service });
+    renderAt('/ask', { ...localServices(), ask: fakeAsk('x').service });
     expect(await screen.findByText(/search below works offline/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
   });

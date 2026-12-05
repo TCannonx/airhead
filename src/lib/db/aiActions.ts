@@ -201,7 +201,7 @@ export function fixLink(a: AiAction): string {
   if (a.kind === 'set_leave_remaining' || a.kind === 'set_leave_used' || a.kind === 'book_leave')
     return '/work';
   const id = a.target_id ?? (typeof a.payload.target_id === 'string' ? a.payload.target_id : null);
-  return id ? `/library/item/${id}` : '/inbox';
+  return id ? `/library/item/${id}` : '/suggestions';
 }
 
 /** The chip under a capture when sorting acted on it, or null. */

@@ -15,7 +15,6 @@ import { ListRow } from '../../ui/ListRow';
 import { Select } from '../../ui/Select';
 import { TextField } from '../../ui/TextField';
 import NewNoteButtons from '../notes/NewNoteButtons';
-import AskPanel from './AskPanel';
 
 const TABS: { label: string; type: ItemType | null }[] = [
   { label: 'All', type: null },
@@ -67,7 +66,6 @@ export default function LibraryPage() {
 
   return (
     <Page title="Library">
-      <AskPanel />
       <TextField
         ref={searchRef}
         type="search"
@@ -97,7 +95,7 @@ export default function LibraryPage() {
               {results?.map((r) => (
                 <ItemLink
                   key={`${r.kind}:${r.id}`}
-                  to={r.kind === 'item' ? `/library/item/${r.id}` : '/inbox'}
+                  to={r.kind === 'item' ? `/library/item/${r.id}` : '/suggestions'}
                   title={r.title}
                   kind={r.itemType ? TYPE_LABELS[r.itemType] : 'Capture'}
                 />

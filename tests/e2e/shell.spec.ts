@@ -1,16 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { labsOn } from './pageChecks.ts';
 
-// Task 11.U1: the app shell. Phone: bottom tab bar (plus Calendar and Settings
-// in the top bar). iPad and desktop: sidebar. Dark mode reaches the shell.
+// Task 11.U1, 20.2: the app shell. Phone: bottom tab bar (plus the Settings gear
+// in the top bar of Capture, Today and Library). iPad and desktop: sidebar. Dark mode reaches the shell.
 
-const TABS = ['Capture', 'Today', 'Inbox', 'Library', 'Insights'];
+const TABS = ['Capture', 'Today', 'Library', 'Ask'];
 
 test.describe('phone (390 x 844)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test('the tab bar navigates between the five tabs', async ({ page }) => {
-    await labsOn(page, 'Insights and AI costs');
+  test('the tab bar navigates between the four tabs', async ({ page }) => {
     await page.goto('/');
     const tabs = page.getByRole('navigation', { name: 'Tabs' });
     await expect(tabs).toBeVisible();
@@ -28,9 +27,14 @@ test.describe('phone (390 x 844)', () => {
       const tab = await tabs.getByRole('link', { name }).boundingBox();
       expect(tab?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
-    // Calendar and Settings stay in the top bar.
+    // No Inbox or Insights tab, and no Calendar button in the top bar.
+    await expect(tabs.getByRole('link', { name: 'Inbox' })).toHaveCount(0);
+    await expect(tabs.getByRole('link', { name: 'Insights' })).toHaveCount(0);
+    // Today still reaches Calendar, and the gear opens Settings.
+    await tabs.getByRole('link', { name: 'Today' }).click();
     await page.getByRole('link', { name: 'Calendar' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
+    await tabs.getByRole('link', { name: 'Capture' }).click();
     await page.getByRole('link', { name: 'Settings' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   });
@@ -50,7 +54,6 @@ test.describe('desktop (1440 x 900)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('the sidebar navigates, in the same order, with Settings last', async ({ page }) => {
-    await labsOn(page, 'Insights and AI costs');
     await page.goto('/');
     const sidebar = page.getByRole('navigation', { name: 'Sidebar' });
     await expect(sidebar).toBeVisible();
@@ -59,17 +62,30 @@ test.describe('desktop (1440 x 900)', () => {
       'Capture',
       'Today',
       'Calendar',
-      'Inbox',
       'Library',
-      'Insights',
+      'Ask',
       'Settings',
     ]);
-    for (const name of ['Today', 'Inbox', 'Library', 'Insights', 'Settings', 'Capture']) {
+    for (const name of ['Today', 'Calendar', 'Library', 'Ask', 'Settings', 'Capture']) {
       await sidebar.getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
       await expect(sidebar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
     }
   });
+});
+
+test('/inbox redirects to Suggestions (Task 20.2)', async ({ page }) => {
+  await page.goto('/inbox');
+  await expect(page).toHaveURL(/\/suggestions$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
+});
+
+test('Insights opens from the Labs page once its Lab is on (Task 20.2)', async ({ page }) => {
+  await page.goto('/settings/labs');
+  await expect(page.getByRole('link', { name: 'Open Insights' })).toHaveCount(0);
+  await labsOn(page, 'Insights and AI costs');
+  await page.getByRole('link', { name: 'Open Insights' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible();
 });
 
 test('a Lab that is off sends /insights to the Labs page (Task 20.1)', async ({ page }) => {

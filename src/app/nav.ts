@@ -6,16 +6,15 @@ export interface NavItem {
   icon: IconName;
 }
 
-/** The five main tabs, in the order the design doc lists them. */
+/** The four main tabs, in the order the design doc lists them. */
 export const TABS: NavItem[] = [
   { to: '/capture', label: 'Capture', icon: 'capture' },
   { to: '/today', label: 'Today', icon: 'today' },
-  { to: '/inbox', label: 'Inbox', icon: 'inbox' },
   { to: '/library', label: 'Library', icon: 'library' },
-  { to: '/insights', label: 'Insights', icon: 'insights' },
+  { to: '/ask', label: 'Ask', icon: 'ask' },
 ];
 
-/** Calendar: in the sidebar after Today; on the phone a header button (five tabs stay). */
+/** Calendar: in the sidebar after Today; on the phone it opens from Today. */
 export const CALENDAR: NavItem = { to: '/calendar', label: 'Calendar', icon: 'calendar' };
 
 export const SETTINGS: NavItem = { to: '/settings', label: 'Settings', icon: 'settings' };

@@ -112,7 +112,7 @@ describe('Inbox → "Create list" for an unknown list', () => {
       }),
     );
     d.close();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const review = await screen.findByRole('list', { name: 'Needs a tap' });
     await userEvent.click(within(review).getByRole('button', { name: "Create list 'Packing'" }));
 

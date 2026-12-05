@@ -68,7 +68,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     d.close();
     const a = await seed({});
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
 
     const done = await screen.findByRole('list', { name: 'Done by AI' });
     expect(within(done).getByText('Leave left set to 9.5 days')).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     d.close();
     await seed({});
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     await user.click(await screen.findByRole('button', { name: /^Undo:/ }));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Changed since, so it was left as it is.',
@@ -117,7 +117,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
       after: null,
     });
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
 
     const asks = await screen.findByRole('list', { name: 'Needs your OK' });
     expect(within(asks).getByText('Not sure enough to do this by itself')).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
       payload: { choices: [a1.id, a2.id], start_at: '2026-11-13T10:00:00+00:00' },
     });
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const asks = await screen.findByRole('list', { name: 'Needs your OK' });
     await user.click(
       await within(asks).findByRole('button', { name: /^Team meeting \(clients\)/ }),
@@ -179,7 +179,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     const c = await save(d, 'captures', newCapture(U, { text: 'I have 9.5 days left' }));
     d.close();
     await seed({ capture_id: c.id });
-    renderAt('/inbox');
+    renderAt('/suggestions');
     expect(await screen.findAllByText('Leave left set to 9.5 days')).not.toHaveLength(0);
   });
 });

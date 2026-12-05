@@ -113,7 +113,7 @@ describe('What Airhead did, on captures and items (Task 12.3)', () => {
   it('the Inbox shows the receipt of a capture still waiting', async () => {
     await seed();
     const user = userEvent.setup();
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const list = await screen.findByRole('list', { name: 'Unsorted' });
     await user.click(await within(list).findByText('What Airhead did'));
     expect(within(list).getByText(/^Waiting for AI sorting/)).toBeVisible();

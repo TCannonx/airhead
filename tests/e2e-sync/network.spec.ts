@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './helpers.ts';
+import { openSuggestions, signIn } from './helpers.ts';
 
 // Sync under a bad connection: a request that never answers must not freeze
 // sync (2026-11-08: a phone stopped receiving changes). The stalled request
@@ -48,7 +48,7 @@ test('Sort now still answers when sync is stuck', async ({ browser }) => {
 
   // From now on every data request hangs; only the sorting function answers.
   await ctx.route('**/rest/v1/**', () => {});
-  await a.getByRole('link', { name: 'Inbox' }).first().click();
+  await openSuggestions(a);
   await a.getByRole('button', { name: 'Sort now' }).click();
   await expect(a.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 90_000 });
 });

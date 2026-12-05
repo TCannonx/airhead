@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { lit, sql, userIdFor } from './db.ts';
-import { signIn } from './helpers.ts';
+import { openSuggestions, signIn } from './helpers.ts';
 
 // AI sorting end to end: the app, the real sort-batch Edge Function and the
 // database, with tests/mock-ai standing in for the Anthropic API (it rejects
@@ -15,7 +15,7 @@ async function capture(page: Page, text: string) {
 }
 
 async function sortNow(page: Page) {
-  await page.getByRole('link', { name: 'Inbox' }).first().click();
+  await openSuggestions(page);
   await page.getByRole('button', { name: 'Sort now' }).click();
 }
 
@@ -213,14 +213,14 @@ test('Send to Workshop on a fresh capture: it is in "To flesh out" here and on t
   await row.getByRole('button', { name: 'Send to Workshop' }).click();
   await expect(row.getByText('Sent to Workshop')).toBeVisible();
 
-  await a.getByRole('link', { name: 'Inbox' }).first().click();
+  await openSuggestions(a);
   const flesh = a.getByRole('list', { name: 'To flesh out' });
   await expect(flesh.getByRole('link', { name: 'Plan the attic conversion' })).toBeVisible();
 
   // The other device receives the Workshop note once the first has pushed it.
   const b = await (await browser.newContext()).newPage();
   await signIn(b, email);
-  await b.getByRole('link', { name: 'Inbox' }).first().click();
+  await openSuggestions(b);
   const fleshB = b
     .getByRole('list', { name: 'To flesh out' })
     .getByRole('link', { name: 'Plan the attic conversion' });
@@ -332,7 +332,7 @@ test('a question asked on A is answered on B; the new task and details reach A; 
   });
 
   // B gets the questions too, and answers one with a quick answer.
-  await b.getByRole('link', { name: 'Inbox' }).first().click();
+  await openSuggestions(b);
   const askedB = b.getByRole('list', { name: 'Questions for you' });
   await expect(askedB.getByText('Who are the sandwiches for?', { exact: true })).toBeVisible({
     timeout: 60_000,

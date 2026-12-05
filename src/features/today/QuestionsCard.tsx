@@ -16,7 +16,7 @@ export default function QuestionsCard() {
           icon="info"
           title={`Airhead has ${open} question${open === 1 ? '' : 's'}`}
           subtitle="Quick answers help it plan for you"
-          to="/inbox"
+          to="/suggestions"
         />
       </GroupedList>
     </Section>

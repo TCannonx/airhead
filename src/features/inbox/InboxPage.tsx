@@ -23,7 +23,7 @@ import { ListRow } from '../../ui/ListRow';
 import AiActions from './AiActions';
 import { FollowUpList } from './FollowUps';
 import { Receipt } from '../capture/Receipt';
-import { INBOX_WAITING } from './useInboxCount';
+import { INBOX_WAITING } from '../../lib/db/sorting';
 
 // needs_review captures show their unsure items under "Needs a tap" instead.
 const WAITING = INBOX_WAITING;
@@ -59,7 +59,7 @@ export default function InboxPage() {
     ((unsorted && unsorted.some((c) => c.status === 'unsorted')) || !!notesWaiting);
 
   return (
-    <Page title="Inbox">
+    <Page title="Suggestions">
       <FollowUpList />
       <AiActions />
       {((unsure && unsure.length > 0) || (pendingFacts && pendingFacts.length > 0)) && (

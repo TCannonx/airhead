@@ -1827,3 +1827,12 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **Reading-suggestion cards are not built** in Stage 2: no store holds them yet. They arrive with Stage 5.
 - **An instant event keeps its Undo.** When the free rules create an event on save, the toast reads `Saved. Event added: <label>` with the action `Undo`. Otherwise it is `Saved. Airhead will file it` with `View`.
 - **Temporary:** Settings shows the Scout and Check-up panels only with their Lab on. Task 20.7 moves them onto the Labs page.
+
+## 2026-12-05: Four tabs (Task 20.2)
+
+- **Tabs are Capture, Today, Library, Ask.** The Today tab carries the badge: `useSuggestionCount` (unsorted or failed captures, suggested items of any type, open follow-ups, pending memory facts). Task 20.4 swaps its body for `buildSuggestions(...).length`. `useInboxCount` is gone and `INBOX_WAITING` lives in `lib/db/sorting.ts`.
+- **App badge** is overdue tasks plus the same suggestion count (open follow-ups are inside it, so they are not counted twice).
+- **Settings gear** shows in the phone header on Capture, Today and Library only. The Calendar header button is gone. Until Task 20.5 builds the Events section, the phone's Today header has a plain Calendar link so Calendar is never unreachable (tablet and desktop keep it in the sidebar under Today).
+- **`/inbox` redirects to `/suggestions`.** `/suggestions` temporarily renders the old InboxPage content titled "Suggestions", so Unsorted and Sort now stay reachable. Tasks 20.4 and 20.6 replace it. In-app links to `/inbox` now point at `/suggestions`. No server-side notification used `/inbox`; the weekly review notification keeps `/insights`, which the Labs gate sends to Settings > Labs when Insights is off.
+- **Insights** has no tab: Settings > Labs shows an "Open Insights" row when its Lab is on.
+- **Ask** is its own page, no longer a panel at the top of Library.

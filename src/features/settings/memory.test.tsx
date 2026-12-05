@@ -132,7 +132,7 @@ describe('Settings → What Airhead knows about me', () => {
 
 describe('Inbox → fact approval cards', () => {
   it('a fact about a person waits for one tap', async () => {
-    renderAt('/inbox');
+    renderAt('/suggestions');
     const review = await screen.findByRole('list', { name: 'Needs a tap' });
     expect(within(review).getByText('Jim is a close friend')).toBeVisible();
     await userEvent.click(within(review).getByRole('button', { name: 'Don’t remember' }));

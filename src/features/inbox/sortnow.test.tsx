@@ -20,7 +20,7 @@ const db = () => openUserDb(U);
 
 function setup(
   sorting: SortingService | undefined,
-  path = '/inbox',
+  path = '/suggestions',
   syncNow: Mock<() => Promise<void>> = vi.fn(async () => {}),
 ) {
   const services: Services = { ...localServices(), sorting };
@@ -68,7 +68,7 @@ describe('sorting triggers', () => {
   it('on app open with nothing waiting: no sorting call', async () => {
     const sorting = fakeSorting();
     setup(sorting);
-    await screen.findByRole('heading', { level: 1, name: 'Inbox' });
+    await screen.findByRole('heading', { level: 1, name: 'Suggestions' });
     await new Promise((r) => setTimeout(r, 50));
     expect(sorting.sortNow).not.toHaveBeenCalled();
   });
@@ -109,7 +109,7 @@ describe('sorting triggers', () => {
     const sorting = fakeSorting('Sorted 1 capture.');
     setup(
       sorting,
-      '/inbox',
+      '/suggestions',
       vi.fn(() => new Promise<void>(() => {})),
     );
     await waitFor(() => expect(sorting.sortNow).toHaveBeenCalledOnce());
@@ -151,7 +151,7 @@ describe('sorting triggers', () => {
     await createCapture(d, U, { text: 'x' });
     d.close();
     setup(undefined);
-    await screen.findByRole('heading', { level: 1, name: 'Inbox' });
+    await screen.findByRole('heading', { level: 1, name: 'Suggestions' });
     expect(screen.queryByRole('button', { name: 'Sort now' })).not.toBeInTheDocument();
   });
 });
