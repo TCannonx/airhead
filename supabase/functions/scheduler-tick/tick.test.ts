@@ -840,3 +840,41 @@ Deno.test('rejected ledger calls never stop the tick or later users', async () =
   });
   assertEquals(m.sent.map((s) => s.title).sort(), ['user-1 due', 'user-2 due']);
 });
+
+Deno.test('rejected finishJob calls never stop the tick or mark a success as failed', async () => {
+  const m = memory({
+    settings: {
+      time_zone: 'Europe/Dublin',
+      notifications: { types: { checklist: false, slip: false, leave_runout: false } },
+    },
+    nudges: [
+      { title: 'user-1 due', send_at: '2026-07-15T20:00:00.000Z' },
+      { title: 'user-2 due', send_at: '2026-07-15T20:00:00.000Z' },
+    ],
+  });
+  const finishCalls: unknown[][] = [];
+  const store: TickStore = {
+    ...m.store,
+    users: () =>
+      Promise.resolve([
+        { user_id: U, settings: { time_zone: 'Europe/Dublin' } },
+        { user_id: 'user-2', settings: { time_zone: 'Europe/Dublin' } },
+      ]),
+    due: (u, now) => m.store.due(u, now).then((rows) => rows.filter((x) => x.title.startsWith(u))),
+    claimJob: () => Promise.resolve(true),
+    finishJob: (...args) => {
+      finishCalls.push(args);
+      return Promise.reject(new Error('rpc down'));
+    },
+  };
+  // 21:30 Irish time: the brief (AI) and the evening review (inline) are due.
+  const r = await runTick(at('2026-07-15T20:30:00Z'), store, m.send, {
+    brief: () => Promise.resolve(),
+  });
+  assert(r.jobs.includes('morning_brief') && r.jobs.includes('evening_review'));
+  assertEquals(m.sent.map((x) => x.title).sort(), ['user-1 due', 'user-2 due']);
+  // The inline job reached its finish call, and nothing was ever recorded as failed.
+  assert(finishCalls.some((c) => c[1] === 'evening_review' && c[3] === true));
+  assert(finishCalls.some((c) => c[1] === 'morning_brief' && c[3] === true));
+  assert(finishCalls.every((c) => c[3] === true));
+});
