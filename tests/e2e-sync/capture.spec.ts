@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './helpers.ts';
+import { openSuggestions, signIn } from './helpers.ts';
 
 test('a capture made offline on one browser appears on the other after reconnecting', async ({
   browser,
@@ -13,17 +13,19 @@ test('a capture made offline on one browser appears on the other after reconnect
 
   await ctxA.setOffline(true);
   const box = a.getByLabel('Capture', { exact: true });
-  await box.fill('Dentist Tue 3pm (captured offline)');
+  await box.fill('Door code for the shed is 4821 (captured offline)');
   await box.press('Enter');
-  const recentA = a.getByRole('list', { name: 'Recent captures' });
-  await expect(recentA.getByText('Dentist Tue 3pm (captured offline)')).toBeVisible();
+  // Capture shows only the Saved toast; the waiting capture is listed on Suggestions.
+  await expect(a.getByText(/^Saved[.]/)).toBeVisible();
 
   // The status indicator shows the changes waiting on this device.
   await expect(a.getByText(/^Offline · \d+ waiting$/)).toBeVisible({ timeout: 15_000 });
 
+  await openSuggestions(b);
+
   // Still offline: B must not have it yet.
   await b.waitForTimeout(3_000);
-  await expect(b.getByText('Dentist Tue 3pm (captured offline)')).toHaveCount(0);
+  await expect(b.getByText('Door code for the shed is 4821 (captured offline)')).toHaveCount(0);
 
   await ctxA.setOffline(false);
   await a.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -31,8 +33,8 @@ test('a capture made offline on one browser appears on the other after reconnect
   // Within the plan's "within a minute of reconnecting" (Realtime makes it seconds).
   await expect(
     b
-      .getByRole('list', { name: 'Recent captures' })
-      .getByText('Dentist Tue 3pm (captured offline)'),
+      .getByRole('list', { name: 'Unsorted' })
+      .getByText('Door code for the shed is 4821 (captured offline)'),
   ).toBeVisible({ timeout: 60_000 });
   await expect(a.getByText('Synced', { exact: true })).toBeVisible({ timeout: 30_000 });
 });

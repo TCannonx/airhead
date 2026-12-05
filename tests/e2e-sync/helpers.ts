@@ -15,13 +15,14 @@ export async function signIn(
   });
 }
 
-/** Captures text on the Capture screen and waits for it in Recent captures. */
+/** Captures text on the Capture screen and waits until the box is empty again. */
 export async function capture(page: Page, text: string): Promise<void> {
   await page.getByRole('link', { name: 'Capture' }).first().click();
   const box = page.getByLabel('Capture', { exact: true });
   await box.fill(text);
   await box.press('Enter');
-  await expect(page.getByRole('list', { name: 'Recent captures' }).getByText(text)).toBeVisible();
+  // The box clears once the save went through (an earlier toast cannot satisfy this).
+  await expect(page.getByLabel('Capture', { exact: true })).toHaveValue('');
 }
 
 /**

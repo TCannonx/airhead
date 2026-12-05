@@ -11,7 +11,8 @@ async function capture(page: Page, text: string) {
   const box = page.getByLabel('Capture', { exact: true });
   await box.fill(text);
   await box.press('Enter');
-  await expect(page.getByRole('list', { name: 'Recent captures' }).getByText(text)).toBeVisible();
+  // The box clears once the save went through (an earlier toast cannot satisfy this).
+  await expect(page.getByLabel('Capture', { exact: true })).toHaveValue('');
 }
 
 async function sortNow(page: Page) {
@@ -139,9 +140,8 @@ test('a longer dated note: its event shows at once, then sorting tidies it and a
   await signIn(a, `e2e-ai-tidy-${Date.now()}@example.test`);
   const note = 'Training on Tuesday. Need a reminder to send report to Trevor';
   await capture(a, note);
-  // The instant event is there straight away, and the note still waits for sorting.
-  const recent = a.getByRole('list', { name: 'Recent captures' });
-  await expect(recent.getByText(/^(?:Event added|Suggestion): /)).toBeVisible();
+  // The instant event is there straight away (the Saved toast says so), and the note still waits.
+  await expect(a.getByText(/^Saved[.] (?:Event added: |Airhead will file it)/)).toBeVisible();
 
   await sortNow(a);
   const done = a.getByRole('list', { name: 'Done by AI' });
@@ -161,8 +161,7 @@ test('"Quiz every Thursday 8pm-12pm" keeps its end time', async ({ browser }) =>
   const a = await (await browser.newContext()).newPage();
   await signIn(a, `e2e-ai-quiz-${Date.now()}@example.test`);
   await capture(a, 'Quiz every Thursday 8pm-12pm');
-  const recent = a.getByRole('list', { name: 'Recent captures' });
-  await expect(recent.getByText(/^Event added: Thu/)).toBeVisible();
+  await expect(a.getByText(/^Saved[.] Event added: Thu/)).toBeVisible();
 
   await a.getByRole('link', { name: 'Library' }).first().click();
   await a.getByRole('list', { name: 'Items' }).getByText('Quiz', { exact: true }).click();
@@ -208,12 +207,12 @@ test('Send to Workshop on a fresh capture: it is in "To flesh out" here and on t
   const a = await (await browser.newContext()).newPage();
   await signIn(a, email);
   await capture(a, 'plan the attic conversion');
-  const recent = a.getByRole('list', { name: 'Recent captures' });
-  const row = recent.getByRole('listitem').filter({ hasText: 'plan the attic conversion' });
-  await row.getByRole('button', { name: 'Send to Workshop' }).click();
-  await expect(row.getByText('Sent to Workshop')).toBeVisible();
-
   await openSuggestions(a);
+  const row = a
+    .getByRole('list', { name: 'Unsorted' })
+    .getByRole('listitem')
+    .filter({ hasText: 'plan the attic conversion' });
+  await row.getByRole('button', { name: 'Send to Workshop' }).click();
   const flesh = a.getByRole('list', { name: 'To flesh out' });
   await expect(flesh.getByRole('link', { name: 'Plan the attic conversion' })).toBeVisible();
 
@@ -284,11 +283,6 @@ test('words sorting cannot place are kept in the Workshop, next to what it could
   await expect(items.getByText('Call the plumber', { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-
-  await a.getByRole('link', { name: 'Capture' }).first().click();
-  await expect(
-    a.getByRole('list', { name: 'Recent captures' }).getByText(/· Sent to Workshop$/),
-  ).toBeVisible({ timeout: 30_000 });
 });
 
 test('a note sorting cannot place goes to the Workshop instead of being lost', async ({
@@ -304,12 +298,6 @@ test('a note sorting cannot place goes to the Workshop instead of being lost', a
     timeout: 30_000,
   });
   await expect(a.getByText('Nothing waiting. Everything is sorted.')).toBeVisible();
-
-  await a.getByRole('link', { name: 'Capture' }).first().click();
-  const recent = a.getByRole('list', { name: 'Recent captures' });
-  await expect(recent.getByText('Sent to Workshop', { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
 });
 
 test('a question asked on A is answered on B; the new task and details reach A; Dismiss is a correction (Task 12.2)', async ({
@@ -390,28 +378,43 @@ test('What Airhead did: waiting before sorting, then every outcome with its word
   const text =
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder';
   await capture(a, text);
+  // Before sorting, the waiting capture and its receipt are listed on Suggestions.
+  await openSuggestions(a);
   const rowA = a
-    .getByRole('list', { name: 'Recent captures' })
+    .getByRole('list', { name: 'Unsorted' })
     .getByRole('listitem')
     .filter({ hasText: text });
   await rowA.getByText('What Airhead did', { exact: true }).click();
   await expect(
-    rowA.getByText(/^Waiting for AI sorting \(next check by \d\d:\d\d\)$/),
+    rowA.getByText(/^Waiting for AI sorting [(]next check by \d\d:\d\d[)]$/),
   ).toBeVisible();
 
   await sortNow(a);
   await expect(a.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 60_000 });
 
+  // After sorting, the receipt lives on the item page ("What Airhead did").
   for (const page of [a, b]) {
-    await page.getByRole('link', { name: 'Capture' }).first().click();
+    // Wait for the Library row once and open it once; only the assertions are retried.
+    await page.getByRole('link', { name: 'Library' }).first().click();
     const row = page
-      .getByRole('list', { name: 'Recent captures' })
-      .getByRole('listitem')
-      .filter({ hasText: text });
-    const lines = row.getByRole('list', { name: 'What Airhead did' });
+      .getByRole('list', { name: 'Items' })
+      .getByText('Christmas sandwiches', { exact: true })
+      .first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+    await row.click();
+    await expect(page).toHaveURL(/\/library\/item\//);
+    const itemUrl = page.url();
+    await expect(page.getByRole('heading', { name: 'What Airhead did' })).toBeVisible({
+      timeout: 30_000,
+    });
+    const from = page.getByRole('list', { name: 'From your note' });
+    const lines = from.getByRole('list', { name: 'What Airhead did' });
     await expect(async () => {
-      if (!(await lines.isVisible()))
-        await row.getByText('What Airhead did', { exact: true }).click();
+      // The receipt may reach this device late: reload the item, never re-click the list.
+      if (!(await lines.isVisible())) {
+        await page.goto(itemUrl);
+        await from.getByText('What Airhead did', { exact: true }).click({ timeout: 5_000 });
+      }
       await expect(
         lines.getByRole('link', { name: 'Made a task with 3 steps: Plan Christmas sandwiches' }),
       ).toBeVisible({ timeout: 2_000 });

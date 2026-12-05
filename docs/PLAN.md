@@ -711,7 +711,7 @@ Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Su
 
 - [x] **20.1 Labs.** Six Lab toggles (default off) gate hidden routes and the Scout and weekly review jobs.
 - [x] **20.2 Four tabs, header gear, Ask tab.** Capture · Today · Library · Ask; `/inbox` redirects to `/suggestions`.
-- [ ] **20.3 Capture is only capture.** Box, five buttons, "Saved. Airhead will file it · View"; the receipt moves to the item page.
+- [x] **20.3 Capture is only capture.** Box, five buttons, "Saved. Airhead will file it · View"; the receipt moves to the item page.
 - [ ] **20.4 One suggestion list and the Suggestions screen.** Questions, suggested and approve cards; Done by Airhead with Undo.
 - [ ] **20.5 Today in three sections.** Events (with prep lines), Tasks, two suggestion cards.
 - [ ] **20.6 Inbox goes; Library gets Unfiled.** Sort now and To flesh out move to Library.

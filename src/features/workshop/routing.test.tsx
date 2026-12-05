@@ -93,21 +93,6 @@ describe('Send to Workshop (Task 11.2)', () => {
     expect(workshopTitle('x'.repeat(100))).toHaveLength(80);
   });
 
-  it('the Capture page recent list has the button; the chip then says Sent to Workshop', async () => {
-    const d = db();
-    await save(d, 'captures', newCapture(U, { text: 'hmm the thing with the stuff' }));
-    d.close();
-    const user = userEvent.setup();
-    renderAt('/capture');
-    const recent = await screen.findByRole('list', { name: 'Recent captures' });
-    await user.click(within(recent).getByRole('button', { name: 'Send to Workshop' }));
-    expect(await within(recent).findByText('Sent to Workshop')).toBeVisible();
-    expect(within(recent).queryByRole('button', { name: 'Send to Workshop' })).toBeNull();
-    const x = db();
-    expect(await x.items.filter((i) => i.data.workshop === true).count()).toBe(1);
-    x.close();
-  });
-
   it('the Inbox Unsorted card has the button; the capture moves to "To flesh out"', async () => {
     const d = db();
     await save(d, 'captures', newCapture(U, { text: 'plan the attic' }));

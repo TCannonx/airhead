@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { cx, FOCUS_RING } from './cx';
 
-/** How long a toast stays up by default (the capture "Undo" toast: 8 seconds). */
+/** How long a toast stays up by default (8 seconds; the Capture toast sets its own 4 s). */
 export const TOAST_MS = 8_000;
 
 export interface ToastProps {
@@ -41,7 +41,10 @@ export function Toast({ message, action, onDismiss, duration = TOAST_MS, classNa
       {action && (
         <button
           type="button"
-          className={cx('min-h-8 rounded-md px-2 font-semibold text-accent-soft', FOCUS_RING)}
+          className={cx(
+            'min-h-11 min-w-11 rounded-md px-2 font-semibold text-accent-soft',
+            FOCUS_RING,
+          )}
           onClick={() => {
             onDismiss();
             action.onClick();

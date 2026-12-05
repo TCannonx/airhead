@@ -263,3 +263,14 @@ describe('analyseCapture', () => {
     expect(text).toBe('dentist Tue 3pm');
   });
 });
+
+describe('e2e-sync capture texts stay unsorted (Task 20.3)', () => {
+  it.each([
+    'Door code for the shed is 4821 (captured offline)',
+    'Captured during a stall',
+    'Kicked through by Sync now',
+    'shortcut capture: book the NCT',
+  ])('"%s" has no date or time, so it makes no instant event', (text) => {
+    expect(analyseCapture(text, { now: NOW, timeZone: TZ }).when).toBeNull();
+  });
+});
