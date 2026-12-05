@@ -11,6 +11,8 @@ export interface JobRow {
 
 export interface SystemStatus {
   jobs: JobRow[];
+  /** When any job last started or finished (null: no job has ever run). */
+  last_run_at: string | null;
   last_sorted_at: string | null;
   ai_spend_month_eur: number;
 }
@@ -20,6 +22,8 @@ export type StatusLevel = 'ok' | 'warning' | 'error';
 export interface StatusReport {
   level: StatusLevel;
   failing: { job: string; error: string | null }[];
+  /** Plain words when background jobs are not running at all; null otherwise. */
+  note: string | null;
 }
 
 /** Server reads of the status; absent in local mode. */
@@ -31,6 +35,7 @@ export interface StatusService {
 export const JOB_LABELS: Record<string, string> = {
   morning_brief: 'Morning brief',
   weekly_review: 'Weekly review',
+  scout: 'Scout',
   day_digest: 'Day summary',
   month_digest: 'Month summary',
   page_summaries: 'Page summaries',
@@ -52,6 +57,18 @@ export function jobLabel(job: string): string {
 }
 
 const MAX_ATTEMPTS = 4;
+/** Jobs run every day (the slip and leave checks each morning): a gap longer than this means they stopped. */
+export const QUIET_AFTER_MS = 26 * 3_600_000;
+
+/** "3 Dec, 07:30" in the device's time zone. */
+export function sinceLabel(iso: string): string {
+  return new Date(iso).toLocaleString('en-IE', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 function dayBefore(date: string): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -62,10 +79,23 @@ function dayBefore(date: string): string {
 /**
  * Reads the last few days of job rows. A failure counts only while no later day of the
  * same job succeeded. Error: out of attempts, or failing on two different days.
- * Warning: failed within the last day but can still retry.
+ * Warning: failed within the last day but can still retry, or no job has run for
+ * 26 hours (the scheduler stopped, the project paused), or none has ever run.
  */
-export function classifyStatus(jobs: JobRow[], today: string): StatusReport {
+export function classifyStatus(
+  status: Pick<SystemStatus, 'jobs' | 'last_run_at'>,
+  today: string,
+  now: Date,
+): StatusReport {
+  const { jobs, last_run_at } = status;
   const yesterday = dayBefore(today);
+  // No row has a run time only when no job has ever run for this person.
+  const note =
+    last_run_at === null
+      ? 'Waiting for the first background run'
+      : now.getTime() - new Date(last_run_at).getTime() > QUIET_AFTER_MS
+        ? `Background jobs haven't run since ${sinceLabel(last_run_at)}`
+        : null;
   const byJob = new Map<string, JobRow[]>();
   for (const j of jobs) byJob.set(j.job, [...(byJob.get(j.job) ?? []), j]);
 
@@ -86,9 +116,9 @@ export function classifyStatus(jobs: JobRow[], today: string): StatusReport {
     if (open.some((r) => r.attempts >= MAX_ATTEMPTS) || dates.size >= 2) errors.push(entry);
     else if (latest.local_date >= yesterday) warnings.push(entry);
   }
-  if (errors.length) return { level: 'error', failing: errors };
-  if (warnings.length) return { level: 'warning', failing: warnings };
-  return { level: 'ok', failing: [] };
+  if (errors.length) return { level: 'error', failing: errors, note };
+  if (warnings.length || note) return { level: 'warning', failing: warnings, note };
+  return { level: 'ok', failing: [], note: null };
 }
 
 /** The status, or null when offline, signed out or the server is unreachable. */

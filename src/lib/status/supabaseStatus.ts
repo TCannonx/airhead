@@ -10,6 +10,7 @@ export function supabaseStatus(supabase: SupabaseClient): StatusService {
       const d = (data ?? {}) as Partial<SystemStatus>;
       return {
         jobs: d.jobs ?? [],
+        last_run_at: d.last_run_at ?? null,
         last_sorted_at: d.last_sorted_at ?? null,
         ai_spend_month_eur: Number(d.ai_spend_month_eur ?? 0),
       };

@@ -26,6 +26,12 @@ function ago(iso: string, now: number): string {
   return `${Math.round(h / 24)} d ago`;
 }
 
+/** The device's own date (job rows use the person's local date, not UTC). */
+function localDate(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Whether background jobs (brief, sorting, AI) are working; nothing when offline or signed out. */
 export default function SystemStatusRow() {
   const { services } = useAuth();
@@ -45,17 +51,24 @@ export default function SystemStatusRow() {
 
   if (!online || !loaded?.status) return null;
   const { status, at: now } = loaded;
-  const today = new Date(now).toISOString().slice(0, 10);
-  const { level, failing } = classifyStatus(status.jobs, today);
+  const { level, failing, note } = classifyStatus(status, localDate(now), new Date(now));
   const sorted = status.last_sorted_at ? `Last sorted ${ago(status.last_sorted_at, now)}` : null;
 
   const title =
-    level === 'ok' ? 'All systems working' : level === 'warning' ? 'Retrying' : 'Needs attention';
-  const names = failing.map((f) => jobLabel(f.job)).join(', ');
-  const subtitle =
     level === 'ok'
-      ? sorted
-      : `${names}${level === 'warning' ? ': retrying' : ': stopped after repeated failures'}${sorted ? `. ${sorted}` : ''}`;
+      ? 'All systems working'
+      : level === 'error'
+        ? 'Needs attention'
+        : failing.length
+          ? 'Retrying'
+          : status.last_run_at
+            ? 'Background jobs stopped'
+            : 'Not started yet';
+  const names = failing.map((f) => jobLabel(f.job)).join(', ');
+  const jobsLine = failing.length
+    ? `${names}${level === 'warning' ? ': retrying' : ': stopped after repeated failures'}`
+    : null;
+  const subtitle = [jobsLine, note, sorted].filter(Boolean).join('. ') || null;
 
   return (
     <GroupedList label="System status">
