@@ -3,7 +3,6 @@
 One line per merged PR, newest first.
 
 - fix(ai): AI client waits at most 40 s with one SDK retry, and small-tier calls default to low effort (Task 19.4)
-- fix(ai): AI client waits at most 40 s with one SDK retry, and small-tier calls default to low effort (Task 19.4)
 - fix(scheduler): scheduler-tick runs jobs through the ledger so a failed job is retried, and runs at most one AI job per tick (Task 19.3)
 - feat(scheduler): job ledger in the database: scheduled jobs are running, done or failed with attempts and a retry time (2, 10, 30 minutes, 4 tries), via `claim_job` and `finish_job` (migration 0060, Task 19.2)
 - fix(notes): handwriting is drawn on light paper in every theme, so black ink no longer vanishes in dark mode; ink colours and the paper live in `src/lib/ink/paper.ts` (Task 19.1)
