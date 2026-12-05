@@ -10,9 +10,9 @@ export const INK_BLACK = '#111827';
 
 export const INK_COLORS: readonly [hex: string, name: string][] = [
   [INK_BLACK, 'Black'],
-  ['#2563eb', 'Blue'],
-  ['#dc2626', 'Red'],
-  ['#15803d', 'Green'],
+  ['#1d4ed8', 'Blue'],
+  ['#b91c1c', 'Red'],
+  ['#166534', 'Green'],
 ];
 
 export const HIGHLIGHTER = { color: '#facc15', width: 18, opacity: 0.35 };
