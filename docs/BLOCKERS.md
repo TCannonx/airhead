@@ -2,6 +2,15 @@
 
 ## Waiting for the user
 
+### Stage 1 ready for device testing on dev
+
+Stage 1 of the second-brain overhaul (Phase 19 in `docs/PLAN.md`) is merged and on dev: handwritten notes on a light paper page with readable ink, background jobs that retry instead of getting lost, AI calls that fail fast, sorting that never runs twice over the same captures, a status row at the top of Settings, and the keep-alive moved to Cloudflare. The slow sync tests now run only for sync-related changes and nightly.
+
+1. Work through "Stage 1 — Fix what's broken" in `docs/MANUAL-CHECKLIST.md`.
+2. Add the `KEEPALIVE_TARGETS` secret ("Keep-alive secret" below), then check Cloudflare's Logs the next morning.
+
+Live waits for a `v*` tag, as always.
+
 ### Overnight build of Phases 13 to 17 finished (2026-11-16)
 
 Every task in Phases 13 to 17 of `docs/PLAN.md` is merged with all required checks green and deployed to dev; Phase 18 is an outline to be detailed after two weeks of use, so it was not built. Nothing is blocked. What needs you, in order of usefulness:

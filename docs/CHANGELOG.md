@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- release: Stage 1 (fix what's broken) on dev: test matrix rows, manual checklist section and BLOCKERS entry (Task 19.9)
 - ci: e2e sync tests run only when a PR touches sync-related paths (steps skipped otherwise, required check still passes) and nightly on main (Task 19.8)
 - fix(keepalive): Supabase keep-alive now runs from a Cloudflare Worker cron (secret `KEEPALIVE_TARGETS`, see BLOCKERS) and the GitHub check skips live until a `v*` release exists (Task 19.7)
 - feat(settings): system status row at the top of Settings shows whether background jobs, sorting and AI are working, from a new `system_status()` function (migration 0062, Task 19.6)

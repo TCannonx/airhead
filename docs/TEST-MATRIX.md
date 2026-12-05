@@ -382,6 +382,17 @@ Not provable by any layer here: real iPhone/iPad installs, Face ID, Pencil versu
 | Library → Topics: topics with 3+ links, counts, last added; topic view with summary, link notes, overlaps, open questions, next step; Collate, Rename, Send to Workshop, Merge | `features/library/topics.test.tsx` | `db/0055` (what the owner may change) | `sync/tables.spec.ts` (`topics`, `items`, `pages`) | |
 | Real-model reading cases (spec cases 4 to 6) | — | `fn/ai-eval/run.test.ts` (all three through mock-ai) | — | Real model: `ai-eval` on dev |
 
+## Stage 1 — Fix what's broken (Phase 19)
+
+| Feature | Unit/component | Function/DB | End-to-end | Gap |
+| --- | --- | --- | --- | --- |
+| Ink on a light paper page in light and dark mode; four ink colours each at least 4.5:1 on the paper; old colours mapped | `lib/ink/paper.test.ts` (contrast, legacy colours), `lib/ink/render.test.ts`, `features/notes/notes.test.tsx` (dark-mode paper) | — | — | Manual: readable on iPhone and iPad in dark mode |
+| Job ledger: failed jobs retried after 2, 10, 30 min, at most 4 attempts, stale running reclaimed after 10 min; one AI job per tick; ledger failures never stop the tick | — | `db/0060_job_ledger.test.sql`, `fn/scheduler-tick/tick.test.ts` (retry, one AI job, rejected claim, rejected finish) | — | |
+| AI client: 40 s timeout, one SDK retry; small calls default to low effort | — | `_shared/anthropic.test.ts`, `_shared/ai.test.ts`, `_shared/ai.contract.test.ts` | — | Lookups path's low-effort default has no own test |
+| Sorting claims its captures: two runs never overlap; stale claim after 5 min; release on failure | — | `db/0061_sort_claim.test.sql`, `fn/sort-batch/run.test.ts` (release cases) | — | |
+| System status row in Settings: ok / retrying / needs attention, last sorted, hidden offline | `lib/status/systemStatus.test.ts`, `features/settings/status.test.tsx` | `db/0062_system_status.test.sql` (owner rows only) | — | |
+| Keep-alive from a Cloudflare cron; GitHub check skips live until a `v*` release | `worker/keepalive.test.ts` | — | — | Manual only: the cron firing on Cloudflare (Logs) |
+
 ## Cross-cutting
 
 | Feature | Unit/component | Function/DB | End-to-end | Gap |
