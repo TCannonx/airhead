@@ -68,7 +68,12 @@ test('at the monthly AI limit the batch is skipped, the capture stays Unsorted a
   );
 
   // A tiny limit, set in the app (Insights → AI usage), reaches the server.
-  await a.getByRole('link', { name: 'Insights' }).first().click();
+  // Insights is a Lab (Task 20.1), off by default: turn it on first.
+  await a.goto('/settings/labs');
+  const insightsLab = a.getByRole('switch', { name: 'Insights and AI costs', exact: true });
+  await insightsLab.click();
+  await expect(insightsLab).toHaveAttribute('aria-checked', 'true');
+  await a.goto('/insights');
   await a.getByLabel('Monthly limit (€)').fill('0.5');
   await a.getByRole('button', { name: 'Save limit' }).click();
   await expect(a.getByText('Monthly limit', { exact: true })).toBeVisible();
