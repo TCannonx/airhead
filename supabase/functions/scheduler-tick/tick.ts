@@ -82,7 +82,16 @@ export interface TickStore {
     status: 'sent' | 'cancelled' | 'bundled' | 'failed',
     at: string,
   ): Promise<void>;
+  /** Claims a job for a local day: true for a new run or a failed one whose backoff has passed. */
   claimJob(userId: string, job: string, localDate: string): Promise<boolean>;
+  /** Records a claimed job's outcome so a failure is retried (Task 19.3). */
+  finishJob(
+    userId: string,
+    job: string,
+    localDate: string,
+    ok: boolean,
+    error?: string,
+  ): Promise<void>;
   openTasks(userId: string): Promise<TaskRow[]>;
   recurringEvents(userId: string): Promise<RecurringRow[]>;
   leave(userId: string): Promise<LeaveRow[]>;
@@ -248,6 +257,17 @@ export const MORNING_REFRESH_LEAD = 20;
 export const weekdayOf = (localDate: string) =>
   (new Date(`${localDate}T12:00:00Z`).getUTCDay() + 6) % 7;
 
+/** Jobs that call the AI; at most one runs per tick so a tick stays inside the wall-clock limit. */
+export const AI_JOBS = [
+  'morning_brief',
+  'weekly_review',
+  'day_digest',
+  'month_digest',
+  'page_summaries',
+  'plan_evening',
+  'plan_morning',
+] as const;
+
 export async function runTick(
   now: Date,
   store: TickStore,
@@ -257,13 +277,29 @@ export async function runTick(
   const report: TickReport = { sent: 0, deferred: 0, bundled: 0, cancelled: 0, jobs: [] };
   const nowIso = now.toISOString();
   await store.markIgnored?.().catch(() => 0);
+  let aiRan = false; // one AI job per tick, across all users
 
   for (const u of await store.users()) {
     const tz = typeof u.settings.time_zone === 'string' ? u.settings.time_zone : 'Europe/Dublin';
     const notif = readNotif(u.settings);
     const local = localNow(now, tz);
-    const job = async (name: string, at: string) =>
-      local.hhmm >= at && (await store.claimJob(u.user_id, name, local.date));
+    const isAi = (name: string) => (AI_JOBS as readonly string[]).includes(name);
+    const job = async (name: string, at: string) => {
+      if (local.hhmm < at || (isAi(name) && aiRan)) return false;
+      const claimed = await store.claimJob(u.user_id, name, local.date);
+      if (claimed && isAi(name)) aiRan = true;
+      return claimed;
+    };
+    // Runs a claimed job and records the outcome; a failure is retried by a later tick.
+    const runJob = async (name: string, fn: () => Promise<unknown> | undefined) => {
+      try {
+        await fn();
+        await store.finishJob(u.user_id, name, local.date, true);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        await store.finishJob(u.user_id, name, local.date, false, msg).catch(() => undefined);
+      }
+    };
 
     // 1. Recurring events: reminders for occurrences in the next day or so.
     for (const e of await store.recurringEvents(u.user_id)) {
@@ -296,7 +332,7 @@ export async function runTick(
     ) {
       report.jobs.push('morning_brief');
       // A failed brief must not stop the rest of the tick (it falls back inside anyway).
-      await extras.brief(u.user_id, local.date, now).catch(() => undefined);
+      await runJob('morning_brief', () => extras.brief?.(u.user_id, local.date, now));
       await digestRoundUp(store, u.user_id, notif, nowIso, `digest:${local.date}:am`, '/today');
     }
     if (
@@ -306,29 +342,29 @@ export async function runTick(
       (await job('weekly_review', notif.review_time))
     ) {
       report.jobs.push('weekly_review');
-      await extras.review(u.user_id, local.date, now).catch(() => undefined);
+      await runJob('weekly_review', () => extras.review?.(u.user_id, local.date, now));
     }
     if (extras.dayDigest && (await job('day_digest', DAY_DIGEST_TIME))) {
       report.jobs.push('day_digest');
-      await extras.dayDigest(u.user_id, local.date).catch(() => undefined);
+      await runJob('day_digest', () => extras.dayDigest?.(u.user_id, local.date));
     }
     if (extras.monthDigest && (await job('month_digest', MONTH_DIGEST_TIME))) {
       report.jobs.push('month_digest');
-      await extras.monthDigest(u.user_id, local.date).catch(() => undefined);
+      await runJob('month_digest', () => extras.monthDigest?.(u.user_id, local.date));
     }
     if (extras.pageSummaries && (await job('page_summaries', PAGE_SUMMARY_TIME))) {
       report.jobs.push('page_summaries');
-      await extras.pageSummaries(u.user_id).catch(() => undefined);
+      await runJob('page_summaries', () => extras.pageSummaries?.(u.user_id));
     }
     if (extras.nudgeStats && (await job('nudge_stats', LEARNING_TIME))) {
       report.jobs.push('nudge_stats');
-      await extras.nudgeStats(u.user_id, local.date).catch(() => undefined);
+      await runJob('nudge_stats', () => extras.nudgeStats?.(u.user_id, local.date));
     }
     const plan = readPlanSettings(u.settings);
     if (extras.plan && plan.enabled && (await job('plan_evening', plan.evening_time))) {
       report.jobs.push('plan_evening');
       // A failed plan leaves the defaults standing; it must not stop the tick.
-      await extras.plan(u.user_id, local.date, now).catch(() => undefined);
+      await runJob('plan_evening', () => extras.plan?.(u.user_id, local.date, now));
     }
     if (
       extras.planMorning &&
@@ -336,14 +372,14 @@ export async function runTick(
       (await job('plan_morning', addMinutesHHMM(notif.brief_time, -MORNING_REFRESH_LEAD)))
     ) {
       report.jobs.push('plan_morning');
-      await extras.planMorning(u.user_id, local.date, now).catch(() => undefined);
+      await runJob('plan_morning', () => extras.planMorning?.(u.user_id, local.date, now));
     }
     if (
       extras.planFallback &&
       (await job('plan_fallback', addMinutesHHMM(plan.evening_time, PLAN_FALLBACK_MINUTES)))
     ) {
       report.jobs.push('plan_fallback');
-      await extras.planFallback(u.user_id, local.date).catch(() => undefined);
+      await runJob('plan_fallback', () => extras.planFallback?.(u.user_id, local.date));
     }
     if (notif.types.evening_review && (await job('evening_review', notif.evening_review_time))) {
       report.jobs.push('evening_review');
@@ -363,6 +399,7 @@ export async function runTick(
         });
       }
       await digestRoundUp(store, u.user_id, notif, nowIso, `digest:${local.date}:pm`, '/today');
+      await store.finishJob(u.user_id, 'evening_review', local.date, true);
     }
 
     if (notif.types.checklist && (await job('checklist', notif.checklist_time))) {
@@ -386,6 +423,7 @@ export async function runTick(
           dedupe_key: `checklist:${tomorrow}`,
         });
       }
+      await store.finishJob(u.user_id, 'checklist', local.date, true);
     }
 
     if (notif.types.slip && (await job('slip', notif.morning_time))) {
@@ -412,6 +450,7 @@ export async function runTick(
           dedupe_key: `slip:${local.date}`,
         });
       }
+      await store.finishJob(u.user_id, 'slip', local.date, true);
     }
 
     if (notif.types.leave_runout && (await job('leave_runout', notif.morning_time))) {
@@ -438,6 +477,7 @@ export async function runTick(
           });
         }
       }
+      await store.finishJob(u.user_id, 'leave_runout', local.date, true);
     }
 
     // 3. Send what's due.
