@@ -92,9 +92,19 @@ AI sorting can now set your leave left or used, book leave, change five work set
 
 Live waits for a `v*` tag, as always.
 
-### Update the live secrets (live project was recreated)
+### Keep-alive secret (Cloudflare cron)
 
-The live project is now `qqobvcelbzhrcehqukrs` (Frankfurt). At https://github.com/TCannonx/airhead/settings/secrets/actions, update `SUPABASE_PROJECT_REF_LIVE` to `qqobvcelbzhrcehqukrs` and `SUPABASE_DB_PASSWORD_LIVE` to the new live database password. Until then, the live keep-alive and backup jobs fail (dev is unaffected).
+The daily Supabase keep-alive now runs from a Cloudflare Worker cron (`worker/`, 06:17 UTC), so it costs no GitHub minutes. It needs one secret before it does anything:
+
+1. Cloudflare dashboard → Workers & Pages → airhead → Settings → Variables and Secrets → Add.
+2. Type: Secret. Name: `KEEPALIVE_TARGETS`.
+3. Value (one line, replace the placeholders with the projects' anon keys):
+   `[{"name":"dev","url":"https://<dev ref>.supabase.co","key":"<dev anon key>"},{"name":"live","url":"https://qqobvcelbzhrcehqukrs.supabase.co","key":"<live anon key>"}]`
+4. Deploy.
+
+Then tell Claude Code to remove `keepalive.yml`. Until then the GitHub keep-alive skips live while no `v*` release exists (live has no functions until v0.1.0).
+
+Separately, the live project is now `qqobvcelbzhrcehqukrs` (Frankfurt): update the GitHub secrets `SUPABASE_PROJECT_REF_LIVE` and `SUPABASE_DB_PASSWORD_LIVE` at https://github.com/TCannonx/airhead/settings/secrets/actions before the first release (the live backup job needs them).
 
 ### GitHub Actions minutes used up (2026-11-07) — resolved
 
