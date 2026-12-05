@@ -11,7 +11,8 @@ async function capture(page: Page, text: string) {
   const box = page.getByLabel('Capture', { exact: true });
   await box.fill(text);
   await box.press('Enter');
-  await expect(page.getByText(/^Saved[.]/)).toBeVisible();
+  // The box clears once the save went through (an earlier toast cannot satisfy this).
+  await expect(page.getByLabel('Capture', { exact: true })).toHaveValue('');
 }
 
 async function sortNow(page: Page) {
@@ -393,22 +394,27 @@ test('What Airhead did: waiting before sorting, then every outcome with its word
 
   // After sorting, the receipt lives on the item page ("What Airhead did").
   for (const page of [a, b]) {
+    // Wait for the Library row once and open it once; only the assertions are retried.
     await page.getByRole('link', { name: 'Library' }).first().click();
-    await expect(async () => {
-      await page
-        .getByRole('list', { name: 'Items' })
-        .getByText('Christmas sandwiches', { exact: true })
-        .first()
-        .click({ timeout: 2_000 });
-      await expect(page.getByRole('heading', { name: 'What Airhead did' })).toBeVisible({
-        timeout: 2_000,
-      });
-    }).toPass({ timeout: 60_000 });
+    const row = page
+      .getByRole('list', { name: 'Items' })
+      .getByText('Christmas sandwiches', { exact: true })
+      .first();
+    await expect(row).toBeVisible({ timeout: 60_000 });
+    await row.click();
+    await expect(page).toHaveURL(/\/library\/item\//);
+    const itemUrl = page.url();
+    await expect(page.getByRole('heading', { name: 'What Airhead did' })).toBeVisible({
+      timeout: 30_000,
+    });
     const from = page.getByRole('list', { name: 'From your note' });
     const lines = from.getByRole('list', { name: 'What Airhead did' });
     await expect(async () => {
-      if (!(await lines.isVisible()))
-        await from.getByText('What Airhead did', { exact: true }).click();
+      // The receipt may reach this device late: reload the item, never re-click the list.
+      if (!(await lines.isVisible())) {
+        await page.goto(itemUrl);
+        await from.getByText('What Airhead did', { exact: true }).click({ timeout: 5_000 });
+      }
       await expect(
         lines.getByRole('link', { name: 'Made a task with 3 steps: Plan Christmas sandwiches' }),
       ).toBeVisible({ timeout: 2_000 });

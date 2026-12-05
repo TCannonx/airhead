@@ -116,6 +116,32 @@ describe('Capture tab', () => {
     expect(screen.getByLabelText('Capture')).toHaveFocus();
   });
 
+  it('Dictate shows Microphone not available when start throws', async () => {
+    class Broken {
+      start() {
+        throw new Error('busy');
+      }
+      stop() {}
+    }
+    (window as unknown as Record<string, unknown>).SpeechRecognition = Broken;
+    renderCapture();
+    await userEvent.click(await screen.findByRole('button', { name: 'Dictate' }));
+    expect(await screen.findByText('Microphone not available')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Dictate' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('a double tap on Handwrite makes one note', async () => {
+    renderCapture();
+    const btn = await screen.findByRole('button', { name: 'Handwrite' });
+    await userEvent.dblClick(btn);
+    await waitFor(() => expect(window.location.pathname).toBeDefined());
+    await waitFor(async () => expect(await db().items.count()).toBeGreaterThan(0));
+    expect(await db().items.count()).toBe(1);
+  });
+
   it('Dictate with speech support appends the recognised text with a space', async () => {
     class Fake {
       lang = '';

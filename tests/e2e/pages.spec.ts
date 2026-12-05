@@ -52,7 +52,8 @@ async function capture(page: Page, text: string) {
   const box = page.getByLabel('Capture', { exact: true });
   await box.fill(text);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText(/^Saved[.]/)).toBeVisible();
+  // The box clears once the save went through (an earlier toast cannot satisfy this).
+  await expect(page.getByLabel('Capture', { exact: true })).toHaveValue('');
 }
 
 for (const [name, size] of [

@@ -32,6 +32,7 @@ export default function CapturePage() {
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stopRef = useRef<(() => void) | null>(null);
+  const handwriting = useRef(false);
   const [toast, setToast] = useState<{
     captureId: string;
     label: string;
@@ -120,8 +121,18 @@ export default function CapturePage() {
 
   function handwrite() {
     // The same call "New handwritten note" makes in the Library.
-    void createNote(db, userId, deviceId ?? '', { type: 'note', kind: 'ink', title: '' }).then(
-      ({ item }) => navigate(`/notes/${item.id}`),
+    if (handwriting.current) return; // a double tap must not make two notes
+    handwriting.current = true;
+    setError(null);
+    createNote(db, userId, deviceId ?? '', { type: 'note', kind: 'ink', title: '' }).then(
+      ({ item }) => {
+        handwriting.current = false;
+        void navigate(`/notes/${item.id}`);
+      },
+      () => {
+        handwriting.current = false;
+        setError('That note could not be created. Try again.');
+      },
     );
   }
 
@@ -137,13 +148,19 @@ export default function CapturePage() {
     }
     setHint(null);
     setListening(true);
-    stopRef.current = startDictation(
-      (t) => setText((cur) => (cur ? `${cur} ${t}` : t)),
-      () => {
-        stopRef.current = null;
-        setListening(false);
-      },
-    );
+    try {
+      stopRef.current = startDictation(
+        (t) => setText((cur) => (cur ? `${cur} ${t}` : t)),
+        () => {
+          stopRef.current = null;
+          setListening(false);
+        },
+      );
+    } catch {
+      stopRef.current = null;
+      setListening(false);
+      setHint('Microphone not available');
+    }
   }
 
   async function viewSaved(captureId: string) {

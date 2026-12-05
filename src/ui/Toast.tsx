@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { cx, FOCUS_RING } from './cx';
 
-/** How long a toast stays up by default (the capture "Undo" toast: 8 seconds). */
+/** How long a toast stays up by default (8 seconds; the Capture toast sets its own 4 s). */
 export const TOAST_MS = 8_000;
 
 export interface ToastProps {
