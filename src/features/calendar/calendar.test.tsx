@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from '../../app/routes';
 import { AuthProvider } from '../../lib/auth/AuthProvider';
 import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
@@ -105,8 +105,15 @@ describe('agenda (Task 11.6)', () => {
   });
 
   it('says so when there is nothing coming up', async () => {
-    renderCalendar();
-    expect(await screen.findByText('Nothing in the next 30 days')).toBeInTheDocument();
+    // Public holidays show in the agenda, so pick a date with none in the
+    // next 30 days (1 Sep: the next Irish one is the end of October).
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-01T09:00:00') });
+    try {
+      renderCalendar();
+      expect(await screen.findByText('Nothing in the next 30 days')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
