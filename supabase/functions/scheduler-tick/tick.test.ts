@@ -44,6 +44,8 @@ function memory(seed: {
     ...x,
   }));
   const jobs = new Set<string>();
+  const claims: string[] = [];
+  const finished: unknown[][] = [];
   const store: TickStore = {
     users: () =>
       Promise.resolve([{ user_id: U, settings: { time_zone: 'Europe/Dublin', ...seed.settings } }]),
@@ -82,7 +84,12 @@ function memory(seed: {
       const k = `${job}|${date}`;
       if (jobs.has(k)) return Promise.resolve(false);
       jobs.add(k);
+      claims.push(job);
       return Promise.resolve(true);
+    },
+    finishJob: (...args) => {
+      finished.push(args);
+      return Promise.resolve();
     },
     openTasks: () => Promise.resolve(seed.tasks ?? []),
     recurringEvents: () => Promise.resolve(seed.recurring ?? []),
@@ -94,7 +101,7 @@ function memory(seed: {
     sent.push(p);
     return Promise.resolve('sent' as const);
   };
-  return { store, nudges, sent, send };
+  return { store, nudges, sent, send, claims, finished };
 }
 
 const at = (iso: string) => new Date(iso);
@@ -757,4 +764,117 @@ Deno.test('outcome statistics are rebuilt once a night at 03:40 local (Task 17.1
   await runTick(at('2026-11-18T03:40:00Z'), m.store, m.send, extras);
   await runTick(at('2026-11-18T05:00:00Z'), m.store, m.send, extras);
   assertEquals(ran, ['2026-11-18']);
+});
+
+Deno.test('a failed brief is recorded as failed', async () => {
+  const m = memory({ settings: quietJobs });
+  const r = await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, {
+    brief: () => Promise.reject(new Error('529')),
+  });
+  assertEquals(r.jobs, ['morning_brief']);
+  assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', false, '529']]);
+});
+
+Deno.test('a successful job is recorded as done', async () => {
+  const m = memory({ settings: quietJobs });
+  await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, {
+    brief: () => Promise.resolve(),
+  });
+  assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', true]]);
+});
+
+Deno.test('only one AI job runs per tick', async () => {
+  const m = memory({ settings: quietJobs });
+  const ran: string[] = [];
+  const extras = {
+    brief: () => (ran.push('brief'), Promise.resolve()),
+    dayDigest: () => (ran.push('dayDigest'), Promise.resolve()),
+    pageSummaries: () => (ran.push('pageSummaries'), Promise.resolve()),
+  };
+  // 12:00 Irish time on 2026-07-15: all three are due.
+  const t = at('2026-07-15T11:00:00Z');
+  await runTick(t, m.store, m.send, extras);
+  assertEquals(ran, ['brief']);
+  assertEquals(m.claims, ['morning_brief']);
+  await runTick(t, m.store, m.send, extras);
+  assertEquals(ran, ['brief', 'dayDigest']);
+  assertEquals(m.claims, ['morning_brief', 'day_digest']);
+});
+
+Deno.test('non-AI jobs are not limited', async () => {
+  const m = memory({
+    settings: { notifications: { types: { checklist: false, slip: false, leave_runout: false } } },
+  });
+  const r = await runTick(at('2026-07-15T21:00:00Z'), m.store, m.send, {
+    brief: () => Promise.resolve(),
+    nudgeStats: () => Promise.resolve(),
+  });
+  assertEquals(r.jobs, ['morning_brief', 'nudge_stats', 'evening_review']);
+});
+
+Deno.test('rejected ledger calls never stop the tick or later users', async () => {
+  const m = memory({
+    settings: {
+      time_zone: 'Europe/Dublin',
+      notifications: { types: { checklist: false, slip: false, leave_runout: false } },
+    },
+    nudges: [
+      { title: 'user-1 due', send_at: '2026-07-15T20:00:00.000Z' },
+      { title: 'user-2 due', send_at: '2026-07-15T20:00:00.000Z' },
+    ],
+  });
+  const store: TickStore = {
+    ...m.store,
+    users: () =>
+      Promise.resolve([
+        { user_id: U, settings: { time_zone: 'Europe/Dublin' } },
+        { user_id: 'user-2', settings: { time_zone: 'Europe/Dublin' } },
+      ]),
+    due: (u, now) => m.store.due(u, now).then((rows) => rows.filter((x) => x.title.startsWith(u))),
+    claimJob: () => Promise.reject(new Error('rpc down')),
+    finishJob: () => Promise.reject(new Error('rpc down')),
+  };
+  // Evening review (and the brief) are due; every ledger call fails.
+  await runTick(at('2026-07-15T20:30:00Z'), store, m.send, {
+    brief: () => Promise.resolve(),
+  });
+  assertEquals(m.sent.map((s) => s.title).sort(), ['user-1 due', 'user-2 due']);
+});
+
+Deno.test('rejected finishJob calls never stop the tick or mark a success as failed', async () => {
+  const m = memory({
+    settings: {
+      time_zone: 'Europe/Dublin',
+      notifications: { types: { checklist: false, slip: false, leave_runout: false } },
+    },
+    nudges: [
+      { title: 'user-1 due', send_at: '2026-07-15T20:00:00.000Z' },
+      { title: 'user-2 due', send_at: '2026-07-15T20:00:00.000Z' },
+    ],
+  });
+  const finishCalls: unknown[][] = [];
+  const store: TickStore = {
+    ...m.store,
+    users: () =>
+      Promise.resolve([
+        { user_id: U, settings: { time_zone: 'Europe/Dublin' } },
+        { user_id: 'user-2', settings: { time_zone: 'Europe/Dublin' } },
+      ]),
+    due: (u, now) => m.store.due(u, now).then((rows) => rows.filter((x) => x.title.startsWith(u))),
+    claimJob: () => Promise.resolve(true),
+    finishJob: (...args) => {
+      finishCalls.push(args);
+      return Promise.reject(new Error('rpc down'));
+    },
+  };
+  // 21:30 Irish time: the brief (AI) and the evening review (inline) are due.
+  const r = await runTick(at('2026-07-15T20:30:00Z'), store, m.send, {
+    brief: () => Promise.resolve(),
+  });
+  assert(r.jobs.includes('morning_brief') && r.jobs.includes('evening_review'));
+  assertEquals(m.sent.map((x) => x.title).sort(), ['user-1 due', 'user-2 due']);
+  // The inline job reached its finish call, and nothing was ever recorded as failed.
+  assert(finishCalls.some((c) => c[1] === 'evening_review' && c[3] === true));
+  assert(finishCalls.some((c) => c[1] === 'morning_brief' && c[3] === true));
+  assert(finishCalls.every((c) => c[3] === true));
 });

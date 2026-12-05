@@ -697,7 +697,7 @@ Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
 
 - [x] **19.1 Ink on light paper.**
 - [x] **19.2 Job ledger in the database.**
-- [ ] **19.3 scheduler-tick runs jobs through the ledger.**
+- [x] **19.3 scheduler-tick runs jobs through the ledger.**
 - [ ] **19.4 AI client time limits and low effort for small calls.**
 - [ ] **19.5 Sorting claims its captures.**
 - [ ] **19.6 System status in Settings.**

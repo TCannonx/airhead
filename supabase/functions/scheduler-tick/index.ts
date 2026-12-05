@@ -98,15 +98,24 @@ const store: TickStore = {
       .in('id', ids);
   },
   async claimJob(userId, job, localDate) {
-    // Insert-if-absent: only the first run for this person, job and local day wins.
-    const { data } = await db
-      .from('job_runs')
-      .upsert(
-        { user_id: userId, job, local_date: localDate },
-        { onConflict: 'user_id,job,local_date', ignoreDuplicates: true },
-      )
-      .select('job');
-    return (data ?? []).length === 1;
+    // The ledger (Task 19.2): a new run, or a failed one whose backoff has passed.
+    const { data, error } = await db.rpc('claim_job', {
+      p_user: userId,
+      p_job: job,
+      p_date: localDate,
+    });
+    if (error) throw error;
+    return data === true;
+  },
+  async finishJob(userId, job, localDate, ok, error) {
+    const { error: e } = await db.rpc('finish_job', {
+      p_user: userId,
+      p_job: job,
+      p_date: localDate,
+      p_ok: ok,
+      p_error: error ?? null,
+    });
+    if (e) throw e;
   },
   async openTasks(userId) {
     const { data } = await db
