@@ -23,7 +23,13 @@ export interface SortBatchOutcome extends Record<string, unknown> {
   items: number;
 }
 
-/** Sorts up to 20 of the user's oldest unsorted captures in one small-tier call. */
+type SortDeps = Parameters<typeof runSortBatch>[0];
+
+/**
+ * Sorts up to 20 of the user's oldest unsorted captures in one small-tier call.
+ * The run claims its captures first, so two runs never take the same ones (Task 19.5);
+ * whatever is still unsorted when it ends, by failure or by an error, is given back.
+ */
 export async function runSortBatch(
   deps: {
     db: SupabaseClient;
@@ -36,19 +42,46 @@ export async function runSortBatch(
   userId: string,
   background: boolean,
 ): Promise<SortBatchOutcome> {
+  const { data: claimed, error } = await deps.db.rpc('claim_captures_for_sort', {
+    p_user: userId,
+    p_limit: BATCH_SIZE,
+  });
+  if (error) throw new Error(`load captures: ${error.message}`);
+  const rows = (claimed ?? []) as {
+    id: string;
+    text: string | null;
+    url: string | null;
+    payload: unknown;
+  }[];
+  try {
+    return await sortClaimed(deps, userId, background, rows);
+  } finally {
+    if (rows.length) {
+      try {
+        // Sorted captures have left 'unsorted', so the release leaves them alone.
+        await deps.db.rpc('release_sort_claim', { p_ids: rows.map((c) => c.id) });
+      } catch {
+        // Never mask the original outcome; the claim goes stale after 5 minutes anyway.
+      }
+    }
+  }
+}
+
+async function sortClaimed(
+  deps: SortDeps,
+  userId: string,
+  background: boolean,
+  captures: { id: string; text: string | null; url: string | null; payload: unknown }[],
+): Promise<SortBatchOutcome> {
   const { db } = deps;
   const now = deps.now ?? new Date();
 
-  const { data: captures, error } = await db
-    .from('captures')
-    .select('id, text, url, payload')
-    .eq('user_id', userId)
-    .eq('status', 'unsorted')
-    .is('deleted_at', null)
-    .order('captured_at', { ascending: true })
-    .limit(BATCH_SIZE);
-  if (error) throw new Error(`load captures: ${error.message}`);
-  const batch = (captures ?? []).filter((c) => (c.text ?? c.url ?? '').trim());
+  const batch = captures.filter((c) => (c.text ?? c.url ?? '').trim()) as {
+    id: string;
+    text: string | null;
+    url: string | null;
+    payload: unknown;
+  }[];
 
   // Saved web pages waiting for a summary share the batch (their text was
   // stored by read-link and is cleared once summarised).

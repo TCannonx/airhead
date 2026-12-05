@@ -1788,3 +1788,7 @@ Decisions and library versions, newest first.
 ## AI client limits (Task 19.4, 2026-12-05)
 
 - `anthropicClient` sets a 40 s timeout and one SDK retry (`AI_TIMEOUT_MS`, `AI_MAX_RETRIES`), instead of the SDK defaults of 10 minutes and 2 retries. Worst case is about 80 s per call. The scheduler runs one AI job per tick and retries failures with backoff, so failing fast is safe. `callAI` keeps its own single re-ask for invalid output. Small-tier calls default to `output_config.effort: 'low'` (Haiku 5.5 supports effort low to max); an explicit `effort` wins and the large tier sends none unless asked.
+
+## Sorting claims its captures (Task 19.5, 2026-12-05)
+
+- Migration 0061 adds `captures.sort_claimed_at` with `claim_captures_for_sort` (CTE: pick ids with `for update skip locked`, then update and return) and `release_sort_claim`; both `service_role` only. A claim is stale after 5 minutes. `release_sort_claim` also requires `status = 'unsorted'`, so a sorted capture is left alone (no needless sync bump). `runSortBatch` is now a thin wrapper: claim, run, then a `finally` releases every claimed id, whether the run failed, threw or finished; a failing release is swallowed so it never masks the real error. The saved-link summary read has no claim: those captures are already `sorted`, and `apply_sort_batch` locks rows. Devices pull captures with `select(*)` and the capture schema is a non-strict zod object, so `sort_claimed_at` is stripped on the device and needed no change.
