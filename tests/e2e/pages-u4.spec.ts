@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   axe,
   darkSurfaces,
+  labsOn,
   noSidewaysScroll,
   open,
   PHONE,
@@ -21,6 +22,7 @@ for (const [name, size] of SIZES) {
     test.use(size);
 
     test('Settings panels pass axe and save a work setting', async ({ page }) => {
+      await labsOn(page, 'Scout ideas', 'Memory check-up');
       await open(page, '/settings', 'Settings');
       await expect(page.getByRole('switch', { name: /Scout for ideas/ })).toBeVisible();
       await axe(page);
@@ -41,6 +43,7 @@ for (const [name, size] of SIZES) {
     });
 
     test('a switch in Settings flips and is remembered', async ({ page }) => {
+      await labsOn(page, 'Scout ideas');
       await open(page, '/settings', 'Settings');
       const scout = page.getByRole('switch', { name: /Scout for ideas/ });
       const before = await scout.getAttribute('aria-checked');
