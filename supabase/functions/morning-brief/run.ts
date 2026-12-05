@@ -1,4 +1,4 @@
-import type { AIClient, UsageStore } from '../_shared/ai.ts';
+import { type AIClient, retryableFailure, type UsageStore } from '../_shared/ai.ts';
 import {
   buildBrief,
   enrichDigest,
@@ -80,8 +80,13 @@ export function todayStarts(
   return starts;
 }
 
+/**
+ * `failure`: the AI failure behind a fallback brief, when it is worth retrying
+ * (the scheduler then records the job as failed; Stage 1 review, I1).
+ */
 export type BriefRunResult =
-  { status: 'ok' | 'fallback'; brief: BuiltBrief } | { status: 'skipped'; reason: 'quiet_day' };
+  | { status: 'ok' | 'fallback'; brief: BuiltBrief; failure: string | null }
+  | { status: 'skipped'; reason: 'quiet_day' };
 
 /**
  * Builds and stores the morning brief for a person's local date (Task 5.4):
@@ -157,5 +162,9 @@ export async function runMorningBrief(
       dedupe_key: `brief:${localDate}`,
     });
   }
-  return { status: brief.status, brief };
+  return {
+    status: brief.status,
+    brief,
+    failure: brief.status === 'fallback' ? retryableFailure(brief.reason) : null,
+  };
 }

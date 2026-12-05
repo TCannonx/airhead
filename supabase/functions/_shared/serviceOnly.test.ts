@@ -89,6 +89,30 @@ Deno.test(
   },
 );
 
+Deno.test(
+  'scheduler-tick: re-planning runs after the tick, and not when the tick ran an AI job',
+  async () => {
+    const ran: string[] = [];
+    const deps = (aiRan: boolean) => ({
+      caller: fakeCaller,
+      pusher: () => Promise.resolve(pusher),
+      tick: () => (ran.push('tick'), Promise.resolve({ ai_ran: aiRan })),
+      replan: (max: number) => (ran.push(`replan ${max}`), Promise.resolve({ runs: 0 })),
+    });
+    await (await handleTick(post({}, SERVICE), deps(false))).body?.cancel();
+    assertEquals(ran, ['tick', 'replan 1']);
+    ran.length = 0;
+    await (await handleTick(post({}, SERVICE), deps(true))).body?.cancel();
+    assertEquals(ran, ['tick', 'replan 0']);
+    // Without push there is no tick, so one re-plan may run.
+    ran.length = 0;
+    await (
+      await handleTick(post({}, SERVICE), { ...deps(false), pusher: () => Promise.resolve(null) })
+    ).body?.cancel();
+    assertEquals(ran, ['replan 1']);
+  },
+);
+
 Deno.test('ai-eval: not on live, POST only, needs a key; bad JSON is not forced', async () => {
   const forced: boolean[] = [];
   const deps = (live: boolean, key = 'key') => ({

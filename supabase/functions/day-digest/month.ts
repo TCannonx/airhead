@@ -1,4 +1,4 @@
-import { type AIClient, callAI, type UsageStore } from '../_shared/ai.ts';
+import { type AIClient, callAI, retryableFailure, type UsageStore } from '../_shared/ai.ts';
 import {
   buildMonthDigestMessage,
   MONTH_DIGEST_SYSTEM,
@@ -42,13 +42,14 @@ export async function runMonthDigests(
   userId: string,
   today: string,
   deps: { store: MonthDigestStore; ai: AIClient; usage: UsageStore },
-): Promise<{ built: string[]; failed: string[] }> {
+): Promise<{ built: string[]; failed: string[]; failure: string | null }> {
   const months = (await deps.store.monthsToBuild(userId, previousMonth(today))).slice(
     0,
     MAX_MONTHS_PER_NIGHT,
   );
   const built: string[] = [];
   const failed: string[] = [];
+  let failure: string | null = null; // the first retryable AI failure (Stage 1 review, I1)
   for (const month of months) {
     const weeks = (await deps.store.weeks(userId, month)).filter((w) => w.digest.trim());
     if (!weeks.length) {
@@ -71,6 +72,7 @@ export async function runMonthDigests(
     );
     if (!res.ok || !res.data.digest.trim()) {
       failed.push(month);
+      failure ??= retryableFailure(res.ok ? 'invalid_output' : res.error_code);
       if (!res.ok && res.error_code === 'cap_reached') break;
       continue;
     }
@@ -80,5 +82,5 @@ export async function runMonthDigests(
     });
     built.push(month);
   }
-  return { built, failed };
+  return { built, failed, failure };
 }

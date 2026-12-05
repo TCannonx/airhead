@@ -1,4 +1,4 @@
-import type { AIClient, UsageStore } from '../_shared/ai.ts';
+import { type AIClient, retryableFailure, type UsageStore } from '../_shared/ai.ts';
 import {
   buildReview,
   type BuiltReview,
@@ -52,7 +52,7 @@ export async function runWeeklyReview(
   weekStart: string,
   deps: { store: ReviewStore; ai: AIClient; usage: UsageStore },
   opts: { notify: boolean },
-): Promise<BuiltReview> {
+): Promise<BuiltReview & { failure: string | null }> {
   const { store } = deps;
   const [week, past, candidates, facts, planner] = await Promise.all([
     store.digest(userId, weekStart),
@@ -96,5 +96,9 @@ export async function runWeeklyReview(
       dedupe_key: `weekly_review:${weekStart}`,
     });
   }
-  return review;
+  // A fallback review for a retryable AI failure: the scheduler retries it (Stage 1 review, I1).
+  return {
+    ...review,
+    failure: review.status === 'fallback' ? retryableFailure(review.reason) : null,
+  };
 }

@@ -55,7 +55,7 @@ Deno.test("last month's summary comes from its weekly digests in one small call"
   const st = store(['2026-11-01'], { '2026-11-01': fx.weeks });
   const { client, calls } = ai(fx.output.digest);
   const res = await runMonthDigests(USER, '2026-12-01', { store: st.s, ai: client, usage });
-  assertEquals(res, { built: ['2026-11-01'], failed: [] });
+  assertEquals(res, { built: ['2026-11-01'], failed: [], failure: null });
   assertEquals(st.asked, ['2026-11-01']);
   assertEquals(calls[0]?.model, 'claude-haiku-5-5');
   assertStringIncludes(

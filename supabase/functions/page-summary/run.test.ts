@@ -56,7 +56,7 @@ Deno.test('a new page is summarised from every item; its facts are kept', async 
   const st = store([page]);
   const { client, calls } = ai(fx.output);
   const res = await runPageSummaries(USER, { store: st.s, ai: client, usage });
-  assertEquals(res, { built: [page.id], failed: [] });
+  assertEquals(res, { built: [page.id], failed: [], failure: null });
   assertEquals(st.since, [null]);
   const msg = (calls[0]?.messages as { content: string }[])[0]?.content ?? '';
   assertStringIncludes(msg, '<page>');

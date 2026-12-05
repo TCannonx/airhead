@@ -1,4 +1,4 @@
-import { type AIClient, callAI, type UsageStore } from '../_shared/ai.ts';
+import { type AIClient, callAI, retryableFailure, type UsageStore } from '../_shared/ai.ts';
 import { buildPageMessage, PAGE_SYSTEM } from '../_shared/prompts/page.v1.ts';
 import { buildTopicMessage, TOPIC_SYSTEM } from '../_shared/prompts/topic.v1.ts';
 import { PageSummaryResult, TopicResult } from '../_shared/schemas/history.ts';
@@ -72,9 +72,10 @@ export function cleanFacts(
 export async function runPageSummaries(
   userId: string,
   deps: { store: PageSummaryStore; ai: AIClient; usage: UsageStore },
-): Promise<{ built: string[]; failed: string[] }> {
+): Promise<{ built: string[]; failed: string[]; failure: string | null }> {
   const built: string[] = [];
   const failed: string[] = [];
+  let failure: string | null = null; // the first retryable AI failure (Stage 1 review, I1)
   for (const page of await deps.store.due(userId, PAGES_PER_NIGHT)) {
     const rebuild = page.rebuild_requested_at !== null || page.summarised_at === null;
     if (page.kind === 'topic' && deps.store.readingCount && deps.store.saveTopic) {
@@ -107,6 +108,7 @@ export async function runPageSummaries(
       );
       if (!res.ok || !res.data.summary.trim()) {
         failed.push(page.id);
+        failure ??= retryableFailure(res.ok ? 'invalid_output' : res.error_code);
         if (!res.ok && res.error_code === 'cap_reached') break;
         continue;
       }
@@ -158,6 +160,7 @@ export async function runPageSummaries(
     );
     if (!res.ok || !res.data.summary.trim()) {
       failed.push(page.id);
+      failure ??= retryableFailure(res.ok ? 'invalid_output' : res.error_code);
       if (!res.ok && res.error_code === 'cap_reached') break;
       continue;
     }
@@ -167,5 +170,5 @@ export async function runPageSummaries(
     });
     built.push(page.id);
   }
-  return { built, failed };
+  return { built, failed, failure };
 }

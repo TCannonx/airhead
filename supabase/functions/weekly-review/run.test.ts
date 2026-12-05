@@ -147,6 +147,8 @@ Deno.test('if the AI fails, a code-built review is stored and nothing is propose
   const { d, saved, deleted } = deps({ themes: 'not an array' });
   const r = await runWeeklyReview(USER, '2026-07-13', d, { notify: false });
   assertEquals(r.status, 'fallback');
+  // An unreadable answer is retried by the scheduler (Stage 1 review, I1).
+  assertEquals(r.failure, 'invalid_output');
   assertEquals(r.content.tidy, []);
   assertEquals(r.digest, 'Week of 2026-07-13: 3 of 5 due tasks done, 4 added, 9 captures.');
   assertEquals(saved.length, 1);

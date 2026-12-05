@@ -13,8 +13,27 @@ export function supabasePlanStore(db: SupabaseClient): PlanStore {
         .select('id')
         .maybeSingle();
       if (error) {
-        if (error.code === '23505') return null; // already ran today
-        throw new Error(`start run: ${error.message}`);
+        if (error.code !== '23505') throw new Error(`start run: ${error.message}`);
+        // Already ran today. A failed run, or one killed mid-run (still running after
+        // 5 minutes, beyond the 150 s wall clock), is reopened so the scheduler's
+        // retry can plan again (Stage 1 review, I1); a finished one is not.
+        const stale = new Date(Date.now() - 5 * 60_000).toISOString();
+        const { data: again, error: e2 } = await db
+          .from('plan_runs')
+          .update({
+            status: 'running',
+            started_at: new Date().toISOString(),
+            finished_at: null,
+            error: null,
+          })
+          .eq('user_id', userId)
+          .eq('kind', kind)
+          .eq('local_date', localDate)
+          .or(`status.eq.failed,and(status.eq.running,started_at.lt."${stale}")`)
+          .select('id')
+          .maybeSingle();
+        if (e2) throw new Error(`start run: ${e2.message}`);
+        return (again?.id as string | undefined) ?? null;
       }
       return (data?.id as string | undefined) ?? null;
     },

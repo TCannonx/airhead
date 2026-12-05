@@ -106,7 +106,7 @@ function fakes(outcomes: Outcome[], live: LivePref[] = []) {
 Deno.test('a new pattern is worded in one small call and saved as a fact', async () => {
   const f = fakes(SNOOZED);
   const r = await runTimingPrefs(USER, new Date('2026-11-12T03:40:00Z'), f);
-  assertEquals(r, { learned: 1, archived: 0 });
+  assertEquals(r, { learned: 1, archived: 0, failure: null });
   assertEquals(f.learned, ['Packs the training bag in the morning, not the evening before']);
   assertStringIncludes(
     (f.calls[0]?.messages as { content: string }[])[0]?.content ?? '',
@@ -126,7 +126,7 @@ Deno.test('a known preference is not learned again; 3 contradictions archive it'
   };
   const f = fakes([...SNOOZED, bag(12, 'acted', null), bag(14, 'acted', null)], [pref]);
   const r = await runTimingPrefs(USER, new Date('2026-11-15T03:40:00Z'), f);
-  assertEquals(r, { learned: 0, archived: 1 });
+  assertEquals(r, { learned: 0, archived: 1, failure: null });
   assertEquals(f.contradicted, [[3, true]]);
   assertEquals(f.calls.length, 0);
 });

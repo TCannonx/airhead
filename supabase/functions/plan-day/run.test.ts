@@ -155,6 +155,31 @@ Deno.test('an API failure closes the run as failed', async () => {
   const res = await runPlanDay(USER, '2026-11-17', NOW, 'evening', deps(st.s, client));
   assertEquals(res.status, 'failed');
   assertEquals(st.log.at(-1), 'finish failed api_error');
+  // The scheduler retries it (Stage 1 review, I1).
+  assertEquals(res.failure, 'api_error');
+});
+
+Deno.test('a refusal or the cap is a deliberate skip: no failure to retry', async () => {
+  const capped = await runPlanDay(
+    USER,
+    '2026-11-17',
+    NOW,
+    'evening',
+    deps(store({ spentToday: () => Promise.resolve(0.15) }).s, ai(fx.output).client),
+  );
+  assertEquals([capped.status, capped.failure], ['cap_reached', null]);
+  const refusing = {
+    messages: {
+      parse: () =>
+        Promise.resolve({
+          parsed_output: null,
+          stop_reason: 'refusal',
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+    },
+  } as unknown as AIClient;
+  const refused = await runPlanDay(USER, '2026-11-17', NOW, 'evening', deps(store().s, refusing));
+  assertEquals([refused.status, refused.failure], ['failed', null]);
 });
 
 Deno.test('a store failure mid-run closes the run as failed with the reason', async () => {
@@ -163,6 +188,7 @@ Deno.test('a store failure mid-run closes the run as failed with the reason', as
   const res = await runPlanDay(USER, '2026-11-17', NOW, 'evening', deps(st.s, client));
   assertEquals(res.status, 'failed');
   assertEquals(st.log.at(-1), 'finish failed digest: boom');
+  assertEquals(res.failure, 'digest: boom');
 });
 
 Deno.test(

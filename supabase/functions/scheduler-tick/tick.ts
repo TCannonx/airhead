@@ -121,6 +121,8 @@ export interface TickReport {
   bundled: number;
   cancelled: number;
   jobs: string[];
+  /** An AI job ran this tick, so re-planning waits for the next one (Stage 1 review, I5). */
+  ai_ran: boolean;
 }
 
 // rrule ships CommonJS; Deno exposes it as the default export.
@@ -207,25 +209,40 @@ export function occurrencesBetween(e: RecurringRow, from: Date, to: Date, tz: st
     .filter((t) => t > from && t <= to && !skip.has(t.getTime()));
 }
 
+/**
+ * What a job may resolve with. `failure` is set when the job degraded for a
+ * reason worth retrying (an AI timeout, overload, rate limit, network or 5xx
+ * error, or an unreadable answer after the re-ask): the job is then recorded as
+ * failed and the ledger retries it. Deliberate skips (the monthly cap, a
+ * refusal, nothing to do) leave it unset and the job is done (Stage 1 review, I1).
+ */
+export interface JobOutcome {
+  failure?: string | null;
+}
+/** A job may resolve with anything; only a JobOutcome's `failure` is read. */
+type JobResult = Promise<unknown>;
+
 /** Extra once-a-day jobs that live in other functions (the morning brief, Task 5.6). */
 export interface TickExtras {
-  brief?: (userId: string, localDate: string, now: Date) => Promise<void>;
+  brief?: (userId: string, localDate: string, now: Date) => JobResult;
   /** The weekly review (Task 8.3), on the chosen day and time. */
-  review?: (userId: string, localDate: string, now: Date) => Promise<void>;
+  review?: (userId: string, localDate: string, now: Date) => JobResult;
+  /** Scout (Task 8.11), after the weekly review, unless switched off: its own AI job. */
+  scout?: (userId: string, localDate: string) => JobResult;
   /** The evening planner (Task 13.7), at settings.data.plan.evening_time. */
-  plan?: (userId: string, localDate: string, now: Date) => Promise<void>;
+  plan?: (userId: string, localDate: string, now: Date) => JobResult;
   /** 90 minutes later: a 'defaults' plan_runs row when no planner run succeeded that day. */
-  planFallback?: (userId: string, localDate: string) => Promise<void>;
+  planFallback?: (userId: string, localDate: string) => JobResult;
   /** The morning refresh (Task 15.1), 20 minutes before the brief time. */
-  planMorning?: (userId: string, localDate: string, now: Date) => Promise<void>;
+  planMorning?: (userId: string, localDate: string, now: Date) => JobResult;
   /** Day summaries (Task 14.1): yesterday's and stale ones, at 03:10 local. */
-  dayDigest?: (userId: string, localDate: string) => Promise<void>;
+  dayDigest?: (userId: string, localDate: string) => JobResult;
   /** Month summaries (Task 14.2): last month once ended, and stale ones, at 03:20 local. */
-  monthDigest?: (userId: string, localDate: string) => Promise<void>;
-  /** Outcome statistics (Task 17.1), at 03:40 local. */
-  nudgeStats?: (userId: string, localDate: string) => Promise<void>;
+  monthDigest?: (userId: string, localDate: string) => JobResult;
+  /** Outcome statistics and timing preferences (Tasks 17.1, 17.2), at 03:40 local. */
+  nudgeStats?: (userId: string, localDate: string) => JobResult;
   /** Page summaries (Task 14.5), at 03:30 local. */
-  pageSummaries?: (userId: string) => Promise<void>;
+  pageSummaries?: (userId: string) => JobResult;
 }
 
 /** When the nightly page summaries are refreshed (local time). */
@@ -257,13 +274,19 @@ export const MORNING_REFRESH_LEAD = 20;
 export const weekdayOf = (localDate: string) =>
   (new Date(`${localDate}T12:00:00Z`).getUTCDay() + 6) % 7;
 
-/** Jobs that call the AI; at most one runs per tick so a tick stays inside the wall-clock limit. */
+/**
+ * Jobs that call the AI; at most one runs per tick (and re-planning waits when
+ * one did), so a tick makes one AI job's calls at most. A job may make several
+ * calls (day summaries, page summaries, timing preferences): see DECISIONS.
+ */
 export const AI_JOBS = [
   'morning_brief',
   'weekly_review',
+  'scout',
   'day_digest',
   'month_digest',
   'page_summaries',
+  'nudge_stats',
   'plan_evening',
   'plan_morning',
 ] as const;
@@ -274,10 +297,16 @@ export async function runTick(
   send: Sender,
   extras: TickExtras = {},
 ): Promise<TickReport> {
-  const report: TickReport = { sent: 0, deferred: 0, bundled: 0, cancelled: 0, jobs: [] };
+  const report: TickReport = {
+    sent: 0,
+    deferred: 0,
+    bundled: 0,
+    cancelled: 0,
+    jobs: [],
+    ai_ran: false,
+  };
   const nowIso = now.toISOString();
   await store.markIgnored?.().catch(() => 0);
-  let aiRan = false; // one AI job per tick, across all users
 
   for (const u of await store.users()) {
     const tz = typeof u.settings.time_zone === 'string' ? u.settings.time_zone : 'Europe/Dublin';
@@ -285,25 +314,31 @@ export async function runTick(
     const local = localNow(now, tz);
     const isAi = (name: string) => (AI_JOBS as readonly string[]).includes(name);
     const job = async (name: string, at: string) => {
-      if (local.hhmm < at || (isAi(name) && aiRan)) return false;
+      // One AI job per tick, across all users.
+      if (local.hhmm < at || (isAi(name) && report.ai_ran)) return false;
       // A failed ledger call means not claimed; it must never stop the tick.
       const claimed = await store.claimJob(u.user_id, name, local.date).catch(() => false);
-      if (claimed && isAi(name)) aiRan = true;
+      if (claimed && isAi(name)) report.ai_ran = true;
       return claimed;
     };
     // Ledger writes never throw: a lost write only means the job may be retried later.
     const done = (name: string) =>
       store.finishJob(u.user_id, name, local.date, true).catch(() => undefined);
-    // Runs a claimed job and records the outcome; a failure is retried by a later tick.
+    const fail = (name: string, error: string) =>
+      store.finishJob(u.user_id, name, local.date, false, error).catch(() => undefined);
+    // Runs a claimed job and records the outcome; a failure (thrown, or a degraded
+    // result carrying a retryable `failure`) is retried by a later tick.
     const runJob = async (name: string, fn: () => Promise<unknown> | undefined) => {
+      let out: unknown;
       try {
-        await fn();
+        out = await fn();
       } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        await store.finishJob(u.user_id, name, local.date, false, msg).catch(() => undefined);
+        await fail(name, e instanceof Error ? e.message : String(e));
         return;
       }
-      await done(name);
+      const failure = (out as JobOutcome | null | undefined)?.failure;
+      if (typeof failure === 'string' && failure) await fail(name, failure);
+      else await done(name);
     };
 
     // 1. Recurring events: reminders for occurrences in the next day or so.
@@ -348,6 +383,16 @@ export async function runTick(
     ) {
       report.jobs.push('weekly_review');
       await runJob('weekly_review', () => extras.review?.(u.user_id, local.date, now));
+    }
+    if (
+      extras.scout &&
+      notif.types.weekly_review &&
+      weekdayOf(local.date) === notif.review_day &&
+      (u.settings.scout as { enabled?: unknown } | undefined)?.enabled !== false &&
+      (await job('scout', notif.review_time))
+    ) {
+      report.jobs.push('scout');
+      await runJob('scout', () => extras.scout?.(u.user_id, local.date));
     }
     if (extras.dayDigest && (await job('day_digest', DAY_DIGEST_TIME))) {
       report.jobs.push('day_digest');

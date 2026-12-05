@@ -68,12 +68,15 @@ export const REPLAN_MAX_RUNS = 6;
 /**
  * Sends debounced items to the planner, at most 10 a run and 6 runs a day per
  * person; with the planner off, or beyond the limits, the defaults stand and
- * the items leave the queue (the evening run looks at them anyway).
+ * the items leave the queue (the evening run looks at them anyway). At most
+ * `maxRuns` planner runs per call (the scheduler allows one per tick, none when
+ * the tick ran an AI job); a person over that waits in the queue for a later tick.
  */
 export async function drainReplans(
   now: Date,
   store: ReplanStore,
-  replan: (userId: string, localDate: string, itemIds: string[]) => Promise<void>,
+  replan: (userId: string, localDate: string, itemIds: string[]) => Promise<unknown>,
+  maxRuns = Infinity,
 ): Promise<{ runs: number; cleared: number }> {
   const due = await store.due(new Date(now.getTime() - REPLAN_DEBOUNCE_MS).toISOString());
   const byUser = new Map<string, string[]>();
@@ -88,6 +91,7 @@ export async function drainReplans(
       readPlanSettings(settings).enabled &&
       (await store.runsToday(userId, today)) < REPLAN_MAX_RUNS
     ) {
+      if (runs >= maxRuns) continue; // waits for a later tick
       const batch = ids.slice(0, REPLAN_MAX_ITEMS);
       await replan(userId, today, batch).catch(() => undefined);
       runs++;

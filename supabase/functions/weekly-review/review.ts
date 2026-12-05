@@ -139,6 +139,8 @@ export interface ReviewContent {
 
 export interface BuiltReview {
   status: 'ok' | 'fallback';
+  /** Why a fallback was used (the AI error code); not stored. */
+  reason?: string | null;
   content: ReviewContent;
   digest: string;
   cost_eur: number;
@@ -266,6 +268,7 @@ export async function buildReview(
   if (!result.ok)
     return {
       status: 'fallback',
+      reason: result.error_code,
       digest: fallbackDigest(week),
       cost_eur: 0,
       content: {

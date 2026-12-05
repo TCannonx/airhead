@@ -1,4 +1,4 @@
-import { type AIClient, callAI, type UsageStore } from '../_shared/ai.ts';
+import { type AIClient, callAI, retryableFailure, type UsageStore } from '../_shared/ai.ts';
 import { buildTimingMessage, TIMING_SYSTEM } from '../_shared/prompts/timing.v1.ts';
 import { TimingFact } from '../_shared/schemas/history.ts';
 
@@ -98,7 +98,7 @@ export async function runTimingPrefs(
   userId: string,
   now: Date,
   deps: { store: TimingStore; ai: AIClient; usage: UsageStore },
-): Promise<{ learned: number; archived: number }> {
+): Promise<{ learned: number; archived: number; failure: string | null }> {
   const outcomes = await deps.store.outcomes(userId);
   const live = await deps.store.live(userId);
   let archived = 0;
@@ -117,6 +117,7 @@ export async function runTimingPrefs(
     live.filter((p) => !archived || true).map((p) => `${p.kind}|${p.page_id ?? ''}`),
   );
   let learned = 0;
+  let failure: string | null = null; // the first retryable AI failure (Stage 1 review, I1)
   for (const p of findPatterns(outcomes)) {
     if (known.has(`${p.kind}|${p.page_id ?? ''}`)) continue;
     const res = await callAI(
@@ -133,6 +134,7 @@ export async function runTimingPrefs(
       },
     );
     if (!res.ok) {
+      failure ??= retryableFailure(res.error_code);
       if (res.error_code === 'cap_reached') break;
       continue;
     }
@@ -141,5 +143,5 @@ export async function runTimingPrefs(
     await deps.store.learn(userId, p, fact);
     learned++;
   }
-  return { learned, archived };
+  return { learned, archived, failure };
 }

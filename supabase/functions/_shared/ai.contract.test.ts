@@ -483,7 +483,7 @@ Deno.test(
         ai,
         usage,
       });
-      assertEquals(res, { built: ['2026-11-17'], failed: [] });
+      assertEquals(res, { built: ['2026-11-17'], failed: [], failure: null });
       assertEquals(saved[0]?.digest, dayFixture.output.digest);
       assertEquals(saved[0]?.item_ids.length, 4);
     });
@@ -506,7 +506,7 @@ Deno.test(
         ai,
         usage,
       });
-      assertEquals(res, { built: ['2026-11-01'], failed: [] });
+      assertEquals(res, { built: ['2026-11-01'], failed: [], failure: null });
       assertEquals(saved[0]?.digest, monthFixture.output.digest);
       assertEquals(saved[0]?.week_starts.length, 2);
     });
