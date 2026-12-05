@@ -1,4 +1,8 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
+import digestFixture from '../../../tests/fixtures/brief/digest.json' with { type: 'json' };
+import type { AIClient, UsageStore } from '../_shared/ai.ts';
+import type { Digest } from '../morning-brief/brief.ts';
+import { type BriefStore, runMorningBrief } from '../morning-brief/run.ts';
 import { inQuietHours, localMidnightIso, readNotif } from './notif.ts';
 import {
   addMinutesHHMM,
@@ -766,13 +770,92 @@ Deno.test('outcome statistics are rebuilt once a night at 03:40 local (Task 17.1
   assertEquals(ran, ['2026-11-18']);
 });
 
+// The real brief runner never throws on an AI failure: callAI returns ok:false and the
+// brief falls back. Its `failure` must still reach the ledger (Stage 1 review, I1).
+function realBrief(aiStep: { throw?: unknown; stop_reason?: string }, cap: number | null = null) {
+  const saved: string[] = [];
+  const briefStore: BriefStore = {
+    digest: () => Promise.resolve(digestFixture as unknown as Digest),
+    settings: () => Promise.resolve({}),
+    profile: () => Promise.resolve(''),
+    saveBrief: (_u, _d, b) => (saved.push(b.status), Promise.resolve()),
+    setTop3: () => Promise.resolve(),
+    cancelPrep: () => Promise.resolve(),
+    addNudge: () => Promise.resolve(),
+  };
+  const client = {
+    messages: {
+      parse: () =>
+        aiStep.throw
+          ? Promise.reject(aiStep.throw)
+          : Promise.resolve({
+              parsed_output: null,
+              stop_reason: aiStep.stop_reason ?? 'end_turn',
+              usage: { input_tokens: 1, output_tokens: 1 },
+            }),
+    },
+  } as unknown as AIClient;
+  const usage: UsageStore = {
+    price: () => Promise.resolve({ input_per_mtok: 0, output_per_mtok: 0 }) as never,
+    monthlyCapEur: () => Promise.resolve(cap),
+    monthToDateEur: () => Promise.resolve(cap === null ? 0 : cap + 1),
+    record: () => Promise.resolve(),
+  };
+  const brief = (u: string, d: string, now: Date) =>
+    runMorningBrief(u, d, now, { store: briefStore, ai: client, usage }, { roundUp: true });
+  return { brief, saved };
+}
+
 Deno.test('a failed brief is recorded as failed', async () => {
   const m = memory({ settings: quietJobs });
-  const r = await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, {
-    brief: () => Promise.reject(new Error('529')),
-  });
+  // The real shape: an outage gives a fallback brief (ok:false inside), not a rejection.
+  const b = realBrief({ throw: Object.assign(new Error('Overloaded'), { status: 529 }) });
+  const r = await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, { brief: b.brief });
   assertEquals(r.jobs, ['morning_brief']);
-  assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', false, '529']]);
+  assertEquals(b.saved, ['fallback']); // the fallback is still shown
+  assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', false, 'api_error']]);
+});
+
+Deno.test('transient AI failures fail the job: timeout and invalid output too', async () => {
+  for (const [step, code] of [
+    [{ throw: Object.assign(new Error('aborted'), { name: 'AbortError' }) }, 'timeout'],
+    [{}, 'invalid_output'],
+  ] as const) {
+    const m = memory({ settings: quietJobs });
+    await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, { brief: realBrief(step).brief });
+    assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', false, code]]);
+  }
+});
+
+Deno.test('deliberate skips are done: the monthly cap, a refusal, a quiet day', async () => {
+  for (const b of [realBrief({}, 5), realBrief({ stop_reason: 'refusal' })]) {
+    const m = memory({ settings: quietJobs });
+    await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, { brief: b.brief });
+    assertEquals(b.saved, ['fallback']);
+    assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', true]]);
+  }
+  const m = memory({ settings: quietJobs });
+  await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, {
+    brief: () => Promise.resolve({ status: 'skipped', reason: 'quiet_day' }),
+  });
+  assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', true]]);
+});
+
+Deno.test('a job that throws is still recorded as failed', async () => {
+  const m = memory({ settings: quietJobs });
+  await runTick(at('2026-07-15T06:30:00Z'), m.store, m.send, {
+    brief: () => Promise.reject(new Error('db down')),
+  });
+  assertEquals(m.finished, [[U, 'morning_brief', '2026-07-15', false, 'db down']]);
+});
+
+Deno.test('any job resolving with a failure is recorded as failed', async () => {
+  const m = memory({ settings: quietJobs });
+  const extras = {
+    dayDigest: () => Promise.resolve({ built: [], failed: ['2026-07-14'], failure: 'timeout' }),
+  };
+  await runTick(at('2026-07-15T02:10:00Z'), m.store, m.send, extras);
+  assertEquals(m.finished, [[U, 'day_digest', '2026-07-15', false, 'timeout']]);
 });
 
 Deno.test('a successful job is recorded as done', async () => {
@@ -807,9 +890,39 @@ Deno.test('non-AI jobs are not limited', async () => {
   });
   const r = await runTick(at('2026-07-15T21:00:00Z'), m.store, m.send, {
     brief: () => Promise.resolve(),
-    nudgeStats: () => Promise.resolve(),
+    planFallback: () => Promise.resolve(),
   });
-  assertEquals(r.jobs, ['morning_brief', 'nudge_stats', 'evening_review']);
+  assertEquals(r.jobs, ['morning_brief', 'plan_fallback', 'evening_review']);
+  assertEquals(r.ai_ran, true);
+});
+
+Deno.test('nudge_stats (timing preferences call the AI) waits behind another AI job', async () => {
+  const m = memory({ settings: quietJobs });
+  const extras = {
+    brief: () => Promise.resolve(),
+    nudgeStats: () => Promise.resolve(),
+  };
+  const t = at('2026-07-15T11:00:00Z');
+  const r1 = await runTick(t, m.store, m.send, extras);
+  assertEquals(r1.jobs, ['morning_brief']);
+  const r2 = await runTick(t, m.store, m.send, extras);
+  assertEquals(r2.jobs, ['nudge_stats']);
+  assertEquals(r2.ai_ran, true);
+  const r3 = await runTick(t, m.store, m.send, extras);
+  assertEquals([r3.jobs, r3.ai_ran], [[], false]);
+});
+
+Deno.test('scout is its own AI job after the weekly review, and can be switched off', async () => {
+  const types = { evening_review: false, checklist: false, slip: false, leave_runout: false };
+  const extras = { review: () => Promise.resolve(), scout: () => Promise.resolve() };
+  // Sunday 19 July 2026, 19:00 Irish time (the default review time).
+  const t = at('2026-07-19T18:00:00Z');
+  const m = memory({ settings: { notifications: { types } } });
+  assertEquals((await runTick(t, m.store, m.send, extras)).jobs, ['weekly_review']);
+  assertEquals((await runTick(t, m.store, m.send, extras)).jobs, ['scout']);
+  const off = memory({ settings: { notifications: { types }, scout: { enabled: false } } });
+  await runTick(t, off.store, off.send, extras);
+  assertEquals((await runTick(t, off.store, off.send, extras)).jobs, []);
 });
 
 Deno.test('rejected ledger calls never stop the tick or later users', async () => {

@@ -31,13 +31,20 @@ export function parseTargets(raw: string | undefined): Target[] {
 }
 
 async function ping(target: Target, fetchFn: typeof fetch): Promise<PingResult> {
-  const url = `${target.url.replace(/\/+$/, '')}/rest/v1/settings?select=id&limit=1`;
+  // A tiny RPC anon may call (migration 0063): anon cannot read any table.
+  const url = `${target.url.replace(/\/+$/, '')}/rest/v1/rpc/keepalive`;
   let status = 0;
   // One immediate retry.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetchFn(url, {
-        headers: { apikey: target.key, Authorization: `Bearer ${target.key}` },
+        method: 'POST',
+        headers: {
+          apikey: target.key,
+          Authorization: `Bearer ${target.key}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
       });
       status = res.status;
       if (res.ok) return { name: target.name, ok: true, status };

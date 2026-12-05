@@ -72,7 +72,7 @@ Deno.test(
       ai: client,
       usage: usage(),
     });
-    assertEquals(res, { built: ['2026-11-17'], failed: [] });
+    assertEquals(res, { built: ['2026-11-17'], failed: [], failure: null });
     assertEquals(st.asked, ['2026-11-17']);
     assertEquals(calls[0]?.model, 'claude-haiku-5-5');
     assertEquals((calls[0]?.system as { text: string }[])[0]?.text, DAY_DIGEST_SYSTEM);
@@ -91,11 +91,15 @@ Deno.test('a day with nothing gets "Nothing recorded." and no call', async () =>
   assertEquals(isEmptyDay(EMPTY), true);
 });
 
-Deno.test('stale days are rebuilt from sources; a failure waits for the next night', async () => {
+Deno.test('stale days are rebuilt from sources; a failure is reported for a retry', async () => {
   const st = store(['2026-11-17', '2026-11-10'], { '2026-11-17': SOURCE, '2026-11-10': SOURCE });
   const { client } = ai(null, 500);
   const res = await runDayDigests(USER, '2026-11-18', { store: st.s, ai: client, usage: usage() });
-  assertEquals(res, { built: [], failed: ['2026-11-17', '2026-11-10'] });
+  assertEquals(res, {
+    built: [],
+    failed: ['2026-11-17', '2026-11-10'],
+    failure: 'api_error',
+  });
   assertEquals(Object.keys(st.saved), []);
 });
 

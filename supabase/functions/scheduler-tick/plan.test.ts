@@ -187,6 +187,20 @@ Deno.test(
   },
 );
 
+Deno.test('re-plan: at most maxRuns planner runs; the rest wait in the queue', async () => {
+  const st = replanStore([
+    { item_id: 'a1', user_id: 'a' },
+    { item_id: 'b1', user_id: 'b' },
+  ]);
+  const runs: string[] = [];
+  const r = await drainReplans(NOW, st.s, (u) => (runs.push(u), Promise.resolve()), 1);
+  assertEquals([runs, r, st.cleared], [['a'], { runs: 1, cleared: 1 }, ['a1']]);
+  // None allowed (the tick ran an AI job): nothing runs, nothing is cleared.
+  const none = replanStore([{ item_id: 'a1', user_id: 'a' }]);
+  const r0 = await drainReplans(NOW, none.s, () => (runs.push('x'), Promise.resolve()), 0);
+  assertEquals([r0, none.cleared, runs], [{ runs: 0, cleared: 0 }, [], ['a']]);
+});
+
 Deno.test('re-plan: off, or 6 runs already today, means the defaults stand', async () => {
   for (const over of [
     { settings: () => Promise.resolve({ plan: { enabled: false } }) },

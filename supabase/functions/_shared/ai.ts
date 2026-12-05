@@ -2,6 +2,12 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.6.0';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.6.0/helpers/zod';
 import type { z } from 'npm:zod@4.6.7';
 import { costEur, type Price } from './prices.ts';
+import {
+  AI_CALL_BUDGET_MS,
+  AI_LONG_TIMEOUT_MS,
+  AI_MAX_RETRIES,
+  AI_TIMEOUT_MS,
+} from './anthropic.ts';
 
 /**
  * The ONLY code that talks to the Anthropic API.
@@ -12,6 +18,8 @@ import { costEur, type Price } from './prices.ts';
  * - the fixed system prompt is sent as a cached block (prompt caching)
  * - checks the monthly cap first; when reached, nothing is sent
  * - writes one ai_usage row per attempt, successful or not
+ * - bounds the time: a per-attempt timeout (requestLimits) and a budget for
+ *   the whole call (AI_CALL_BUDGET_MS); a timeout is never re-asked
  */
 
 export type Tier = 'small' | 'large';
@@ -60,9 +68,14 @@ export interface CallAIRequest<T> {
   effort?: 'low' | 'medium' | 'high';
   /** Background tasks stay queued at the cap; on-demand ones show the cap message. */
   background: boolean;
+  /**
+   * Per-attempt timeout. Default: 40 s with one SDK retry; large-tier and
+   * long-output calls (max_tokens of 8,000 or more) get 110 s and no SDK retry.
+   */
+  timeoutMs?: number;
 }
 
-export type AIErrorCode = 'cap_reached' | 'invalid_output' | 'api_error' | 'refused';
+export type AIErrorCode = 'cap_reached' | 'invalid_output' | 'api_error' | 'refused' | 'timeout';
 
 export type CallAIResult<T> =
   { ok: true; data: T; costEur: number } | { ok: false; error_code: AIErrorCode; message: string };
@@ -72,7 +85,69 @@ const MESSAGES: Record<AIErrorCode, string> = {
   invalid_output: 'The AI answer could not be read. It will be tried again later.',
   api_error: 'The AI service is not available right now. It will be tried again later.',
   refused: 'The AI declined this request.',
+  timeout: 'The AI service took too long to answer. It will be tried again later.',
 };
+
+/**
+ * A deliberate skip: the monthly cap or a refusal. A scheduled job that meets
+ * one is done; any other AI failure (timeout, overload, rate limit, network,
+ * 5xx, unreadable answer after the re-ask) makes it fail so the ledger retries it.
+ */
+export function isDeliberateSkip(code: string | null | undefined): boolean {
+  return code === 'cap_reached' || code === 'refused';
+}
+
+/** The failure a scheduled job is retried for, or null when there is none (or it was deliberate). */
+export function retryableFailure(code: string | null | undefined): string | null {
+  return code && !isDeliberateSkip(code) ? code : null;
+}
+
+/** Output budgets from here up count as long calls. */
+export const LONG_OUTPUT_TOKENS = 8000;
+const DEFAULT_MAX_TOKENS = 8000;
+/** No new attempt (re-ask or look-up round) starts with less than this left of the budget. */
+export const MIN_ATTEMPT_MS = 10_000;
+
+/** Per-attempt timeout and SDK retries for one request (Stage 1 final review, I4). */
+export function requestLimits(
+  req: Pick<CallAIRequest<unknown>, 'tier' | 'maxTokens' | 'timeoutMs'>,
+): { timeoutMs: number; maxRetries: number } {
+  const long = req.tier === 'large' || (req.maxTokens ?? DEFAULT_MAX_TOKENS) >= LONG_OUTPUT_TOKENS;
+  const timeoutMs = req.timeoutMs ?? (long ? AI_LONG_TIMEOUT_MS : AI_TIMEOUT_MS);
+  // A long try gets no SDK retry: two would not fit the budget.
+  return { timeoutMs, maxRetries: timeoutMs > AI_TIMEOUT_MS ? 0 : AI_MAX_RETRIES };
+}
+
+/**
+ * Why a request threw: a timeout (the SDK's, or the budget's abort), an API or
+ * connection error, or else the answer not parsing. Only the last is re-asked.
+ */
+export function classifyError(error: unknown): 'timeout' | 'api_error' | 'invalid_output' {
+  if (
+    error instanceof Anthropic.APIConnectionTimeoutError ||
+    error instanceof Anthropic.APIUserAbortError
+  )
+    return 'timeout';
+  const name = (error as { name?: unknown } | null)?.name;
+  if (name === 'AbortError' || name === 'TimeoutError') return 'timeout';
+  // APIConnectionError (network) is an APIError with no status.
+  if (error instanceof Anthropic.APIError) return 'api_error';
+  if (typeof (error as { status?: unknown } | null)?.status === 'number') return 'api_error';
+  return 'invalid_output';
+}
+
+/** Runs one request with an abort at the end of the budget, whatever the SDK is doing. */
+async function withBudget<R>(leftMs: number, run: (signal: AbortSignal) => Promise<R>): Promise<R> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.max(0, leftMs));
+  try {
+    return await run(ctl.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type Clock = () => number;
 
 const fail = <T>(code: AIErrorCode): CallAIResult<T> => ({
   ok: false,
@@ -84,9 +159,12 @@ const fail = <T>(code: AIErrorCode): CallAIResult<T> => ({
 export const LARGE_TIER_BETA = 'server-side-fallback-2026-07-01';
 
 export async function callAI<T>(
-  deps: { client: AIClient; store: UsageStore; models?: Record<Tier, string> },
+  deps: { client: AIClient; store: UsageStore; models?: Record<Tier, string>; clock?: Clock },
   req: CallAIRequest<T>,
 ): Promise<CallAIResult<T>> {
+  const clock = deps.clock ?? Date.now;
+  const deadline = clock() + AI_CALL_BUDGET_MS;
+  const limits = requestLimits(req);
   const model = (deps.models ?? MODELS)[req.tier];
   // Small calls are sorting/extraction: low effort keeps them quick and cheap.
   const effort = req.effort ?? (req.tier === 'small' ? 'low' : undefined);
@@ -111,58 +189,59 @@ export async function callAI<T>(
   const price = await deps.store.price(req.userId, model);
 
   for (let attempt = 1; attempt <= 2; attempt++) {
+    const left = deadline - clock();
+    // The re-ask only runs while there is time left for it.
+    if (attempt > 1 && left < MIN_ATTEMPT_MS) break;
     let response: Awaited<ReturnType<AIClient['messages']['parse']>>;
     try {
       // Large tier: if the model declines, the API re-runs the request on its
       // recommended fallback model in the same call (server-side fallback, beta).
       // Haiku has no server-side fallback, so small-tier calls don't ask for one.
       const large = req.tier === 'large';
-      response = await deps.client.messages.parse(
-        {
-          ...(large ? ({ fallbacks: 'default' } as Record<string, unknown>) : {}),
-          model,
-          max_tokens: req.maxTokens ?? 8000,
-          // Each block is its own cache breakpoint (fixed instructions, then the
-          // slower-changing memory profile); at most 4 are allowed.
-          system: (Array.isArray(req.system) ? req.system : [req.system])
-            .filter((text) => text.trim())
-            .slice(0, 4)
-            .map((text) => ({
-              type: 'text' as const,
-              text,
-              cache_control: { type: 'ephemeral' as const },
-            })),
-          messages: req.messages,
-          output_config: {
-            format: zodOutputFormat(req.schema),
-            ...(effort ? { effort } : {}),
+      response = await withBudget(left, (signal) =>
+        deps.client.messages.parse(
+          {
+            ...(large ? ({ fallbacks: 'default' } as Record<string, unknown>) : {}),
+            model,
+            max_tokens: req.maxTokens ?? 8000,
+            // Each block is its own cache breakpoint (fixed instructions, then the
+            // slower-changing memory profile); at most 4 are allowed.
+            system: (Array.isArray(req.system) ? req.system : [req.system])
+              .filter((text) => text.trim())
+              .slice(0, 4)
+              .map((text) => ({
+                type: 'text' as const,
+                text,
+                cache_control: { type: 'ephemeral' as const },
+              })),
+            messages: req.messages,
+            output_config: {
+              format: zodOutputFormat(req.schema),
+              ...(effort ? { effort } : {}),
+            },
           },
-        },
-        large ? { headers: { 'anthropic-beta': LARGE_TIER_BETA } } : undefined,
+          {
+            ...(large ? { headers: { 'anthropic-beta': LARGE_TIER_BETA } } : {}),
+            timeout: Math.min(limits.timeoutMs, left),
+            maxRetries: limits.maxRetries,
+            signal,
+          },
+        ),
       );
     } catch (error) {
-      // HTTP/API failures carry a status; anything else is the answer failing to parse.
-      const isApi = typeof (error as { status?: unknown })?.status === 'number';
+      // A timeout or connection error is the service, not the answer: no re-ask.
+      const kind = classifyError(error);
       // The status and the API's own message (never the request) explain a rejection.
-      // A non-API failure is the answer not parsing (often cut off at max_tokens): say so.
-      if (!isApi)
-        console.error(
-          `AI ${req.task} answer unreadable (attempt ${attempt})`,
-          String((error as { message?: unknown })?.message ?? error).slice(0, 300),
-        );
-      if (isApi)
-        console.error(
-          `AI ${req.task} rejected`,
-          (error as { status: number }).status,
-          String((error as { message?: unknown }).message ?? '').slice(0, 300),
-        );
-      await deps.store.record({
-        ...base,
-        attempt,
-        ok: false,
-        error_code: isApi ? 'api_error' : 'invalid_output',
-      });
-      if (isApi) return fail('api_error');
+      // An unreadable answer is often one cut off at max_tokens: say so.
+      console.error(
+        kind === 'invalid_output'
+          ? `AI ${req.task} answer unreadable (attempt ${attempt})`
+          : `AI ${req.task} ${kind === 'timeout' ? 'timed out' : 'rejected'}`,
+        (error as { status?: unknown } | null)?.status ?? '',
+        String((error as { message?: unknown } | null)?.message ?? error).slice(0, 300),
+      );
+      await deps.store.record({ ...base, attempt, ok: false, error_code: kind });
+      if (kind !== 'invalid_output') return fail(kind);
       continue;
     }
 
@@ -219,9 +298,12 @@ export function lookupBlock(name: string, result: unknown): string {
  * whose answer cannot be read gets one retry, as in callAI.
  */
 export async function callAIWithLookups<T>(
-  deps: { client: AIClient; store: UsageStore; models?: Record<Tier, string> },
+  deps: { client: AIClient; store: UsageStore; models?: Record<Tier, string>; clock?: Clock },
   req: CallAIRequest<T> & { lookups: Record<string, Lookup>; maxLookups?: number },
 ): Promise<CallAIWithLookupsResult<T>> {
+  const clock = deps.clock ?? Date.now;
+  const deadline = clock() + AI_CALL_BUDGET_MS;
+  const limits = requestLimits(req);
   const model = (deps.models ?? MODELS)[req.tier];
   // Small calls are sorting/extraction: low effort keeps them quick and cheap.
   const effort = req.effort ?? (req.tier === 'small' ? 'low' : undefined);
@@ -257,35 +339,41 @@ export async function callAIWithLookups<T>(
 
   for (let round = 1; round <= max + 3; round++) {
     const offerTools = used < max && tools.length > 0;
+    const left = deadline - clock();
+    // Out of time between rounds: the call timed out as a whole.
+    if (round > 1 && left < MIN_ATTEMPT_MS) {
+      await deps.store.record({ ...base, attempt: round, ok: false, error_code: 'timeout' });
+      return done(fail('timeout'));
+    }
     let response: Awaited<ReturnType<AIClient['messages']['parse']>>;
     try {
-      response = await deps.client.messages.parse({
-        model,
-        max_tokens: req.maxTokens ?? 8000,
-        system: (Array.isArray(req.system) ? req.system : [req.system])
-          .filter((text) => text.trim())
-          .slice(0, 4)
-          .map((text) => ({
-            type: 'text' as const,
-            text,
-            cache_control: { type: 'ephemeral' as const },
-          })),
-        messages,
-        ...(offerTools ? { tools } : {}),
-        output_config: {
-          format: zodOutputFormat(req.schema),
-          ...(effort ? { effort } : {}),
-        },
-      } as never);
+      response = await withBudget(left, (signal) =>
+        deps.client.messages.parse(
+          {
+            model,
+            max_tokens: req.maxTokens ?? 8000,
+            system: (Array.isArray(req.system) ? req.system : [req.system])
+              .filter((text) => text.trim())
+              .slice(0, 4)
+              .map((text) => ({
+                type: 'text' as const,
+                text,
+                cache_control: { type: 'ephemeral' as const },
+              })),
+            messages,
+            ...(offerTools ? { tools } : {}),
+            output_config: {
+              format: zodOutputFormat(req.schema),
+              ...(effort ? { effort } : {}),
+            },
+          } as never,
+          { timeout: Math.min(limits.timeoutMs, left), maxRetries: limits.maxRetries, signal },
+        ),
+      );
     } catch (error) {
-      const isApi = typeof (error as { status?: unknown })?.status === 'number';
-      await deps.store.record({
-        ...base,
-        attempt: round,
-        ok: false,
-        error_code: isApi ? 'api_error' : 'invalid_output',
-      });
-      if (isApi || ++retries > 1) return done(fail(isApi ? 'api_error' : 'invalid_output'));
+      const kind = classifyError(error);
+      await deps.store.record({ ...base, attempt: round, ok: false, error_code: kind });
+      if (kind !== 'invalid_output' || ++retries > 1) return done(fail(kind));
       continue;
     }
     const usage = response.usage;

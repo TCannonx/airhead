@@ -3,6 +3,7 @@ import {
   callAI,
   callAIWithLookups,
   type Lookup,
+  retryableFailure,
   type UsageStore,
 } from '../_shared/ai.ts';
 import { readPlanSettings } from '../_shared/plan/defaults.ts';
@@ -23,7 +24,7 @@ export type PlanRunStatus = 'ok' | 'failed' | 'cap_reached' | 'skipped';
 
 /** Database access for one planner run (a fake in tests, Supabase in production). */
 export interface PlanStore {
-  /** Inserts the plan_runs row (status running); null when this run already happened today. */
+  /** Inserts the plan_runs row (status running), or reopens a failed or dead one; null when it already ran today. */
   startRun(userId: string, kind: PlanMode, localDate: string): Promise<string | null>;
   settings(userId: string): Promise<Record<string, unknown>>;
   profile(userId: string): Promise<string>;
@@ -67,6 +68,11 @@ export interface PlanRunResult {
   status: PlanRunStatus | 'already_ran';
   nudges_written: number;
   dropped: number;
+  /**
+   * Set when the run failed for a reason worth retrying (any failure but a
+   * refusal); the scheduler then records the job as failed (Stage 1 review, I1).
+   */
+  failure?: string | null;
 }
 
 /**
@@ -96,7 +102,8 @@ export async function runPlanDay(
     fields: Parameters<PlanStore['finish']>[2] = {},
   ): Promise<PlanRunResult> => {
     await deps.store.finish(runId, status, fields);
-    return { status, nudges_written: 0, dropped: 0 };
+    const failure = status === 'failed' ? retryableFailure(fields.error ?? 'failed') : null;
+    return { status, nudges_written: 0, dropped: 0, failure };
   };
 
   try {

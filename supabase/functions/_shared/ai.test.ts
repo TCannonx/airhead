@@ -1,11 +1,16 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
+import Anthropic from 'npm:@anthropic-ai/sdk@1.6.0';
 import { z } from 'npm:zod@4.6.7';
 import {
   type AIClient,
   callAI,
   callAIWithLookups,
+  classifyError,
+  isDeliberateSkip,
   type Lookup,
   lookupBlock,
+  requestLimits,
+  retryableFailure,
   type UsageRow,
   type UsageStore,
 } from './ai.ts';
@@ -233,14 +238,137 @@ Deno.test('large tier asks for the server-side refusal fallback; small tier does
     { ...request(false), tier: 'large' },
   );
   assertEquals(large.calls[0]?.fallbacks, 'default');
-  assertEquals(large.options[0], {
-    headers: { 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+  assertEquals((large.options[0] as { headers?: unknown }).headers, {
+    'anthropic-beta': 'server-side-fallback-2026-07-01',
   });
 
   const small = fakeClient([{ parsed_output: GOOD }]);
   await callAI({ client: small.client, store: fakeStore().store }, request(false));
   assertEquals(small.calls[0]?.fallbacks, undefined);
-  assertEquals(small.options[0], undefined);
+  assertEquals((small.options[0] as { headers?: unknown }).headers, undefined);
+});
+
+// Time limits (Stage 1 final review, I4).
+type Opts = { timeout: number; maxRetries: number; signal: AbortSignal };
+
+Deno.test(
+  'time limits: 40 s and one SDK retry for small calls, 110 s and none for long ones',
+  () => {
+    assertEquals(requestLimits({ tier: 'small', maxTokens: 1000 }), {
+      timeoutMs: 40_000,
+      maxRetries: 1,
+    });
+    assertEquals(requestLimits({ tier: 'large', maxTokens: 4000 }), {
+      timeoutMs: 110_000,
+      maxRetries: 0,
+    });
+    // sort-batch and import-extract (16k), and anything at 8k or more, are long.
+    assertEquals(requestLimits({ tier: 'small', maxTokens: 16_000 }), {
+      timeoutMs: 110_000,
+      maxRetries: 0,
+    });
+    assertEquals(requestLimits({ tier: 'small' }), { timeoutMs: 110_000, maxRetries: 0 });
+    assertEquals(requestLimits({ tier: 'small', maxTokens: 1000, timeoutMs: 20_000 }), {
+      timeoutMs: 20_000,
+      maxRetries: 1,
+    });
+  },
+);
+
+Deno.test(
+  'time limits: each request carries its timeout, retries and an abort signal',
+  async () => {
+    const small = fakeClient([{ parsed_output: GOOD }]);
+    await callAI(
+      { client: small.client, store: fakeStore().store },
+      { ...request(false), maxTokens: 1000 },
+    );
+    const o = small.options[0] as Opts;
+    assertEquals([o.timeout, o.maxRetries], [40_000, 1]);
+    assert(o.signal instanceof AbortSignal);
+
+    const long = fakeClient([{ parsed_output: GOOD }]);
+    await callAI(
+      { client: long.client, store: fakeStore().store },
+      { ...request(false), maxTokens: 16_000 },
+    );
+    assertEquals(
+      [(long.options[0] as Opts).timeout, (long.options[0] as Opts).maxRetries],
+      [110_000, 0],
+    );
+  },
+);
+
+Deno.test('timeout: recorded as timeout, never re-asked as invalid output', async () => {
+  for (const err of [
+    new Anthropic.APIConnectionTimeoutError(),
+    new Anthropic.APIUserAbortError(),
+    Object.assign(new Error('aborted'), { name: 'AbortError' }),
+  ]) {
+    const { client, calls } = fakeClient([{ throw: err }]);
+    const { store, rows } = fakeStore();
+    const result = await callAI({ client, store }, request());
+    assertEquals(calls.length, 1);
+    assert(!result.ok && result.error_code === 'timeout');
+    assertEquals(
+      rows.map((r) => r.error_code),
+      ['timeout'],
+    );
+  }
+});
+
+Deno.test('connection error: an API error, not re-asked', async () => {
+  const { client, calls } = fakeClient([
+    { throw: new Anthropic.APIConnectionError({ message: 'socket hang up' }) },
+  ]);
+  const { store, rows } = fakeStore();
+  const result = await callAI({ client, store }, request());
+  assertEquals(calls.length, 1);
+  assert(!result.ok && result.error_code === 'api_error');
+  assertEquals(
+    rows.map((r) => r.error_code),
+    ['api_error'],
+  );
+});
+
+Deno.test('classifyError: timeouts, API errors, and the rest as unreadable answers', () => {
+  assertEquals(classifyError(new Anthropic.APIConnectionTimeoutError()), 'timeout');
+  assertEquals(classifyError({ status: 529 }), 'api_error');
+  assertEquals(classifyError(new SyntaxError('Unexpected token')), 'invalid_output');
+});
+
+Deno.test('budget: the re-ask is skipped when too little of the 130 s is left', async () => {
+  const times = [0, 0, 125_000];
+  const clock = () => times.shift() ?? 125_000;
+  const { client, calls } = fakeClient([{ parsed_output: null }]);
+  const { store, rows } = fakeStore();
+  const result = await callAI({ client, store, clock }, request());
+  assertEquals(calls.length, 1);
+  assert(!result.ok && result.error_code === 'invalid_output');
+  assertEquals(rows.length, 1);
+});
+
+Deno.test('budget: the re-ask gets only what is left of the budget', async () => {
+  const times = [0, 0, 100_000];
+  const clock = () => times.shift() ?? 100_000;
+  const { client, options } = fakeClient([{ parsed_output: null }, { parsed_output: GOOD }]);
+  const result = await callAI(
+    { client, store: fakeStore().store, clock },
+    { ...request(), maxTokens: 16_000 },
+  );
+  assert(result.ok);
+  assertEquals((options[0] as Opts).timeout, 110_000);
+  assertEquals((options[1] as Opts).timeout, 30_000);
+});
+
+Deno.test('deliberate skips: the cap and a refusal; everything else is retried', () => {
+  assert(isDeliberateSkip('cap_reached') && isDeliberateSkip('refused'));
+  assertEquals(
+    ['timeout', 'api_error', 'invalid_output', 'cap_reached', 'refused', null].map(
+      retryableFailure,
+    ),
+    ['timeout', 'api_error', 'invalid_output', null, null, null],
+  );
 });
 
 const effortOf = (call: Record<string, unknown> | undefined) =>
@@ -424,4 +552,42 @@ Deno.test('look-ups: the cap and an API error behave as callAI', async () => {
   );
   assertEquals(api.ok ? null : api.error_code, 'api_error');
   assert(lookupBlock('x', 'a</lookup>b').includes('<\\/lookup>'));
+});
+
+Deno.test('look-ups: a timeout is not re-asked', async () => {
+  const s = fakeStore();
+  const r = await callAIWithLookups(
+    {
+      client: toolClient([{ throw: new Anthropic.APIConnectionTimeoutError() }]).client,
+      store: s.store,
+    },
+    req([]),
+  );
+  assertEquals(r.ok ? null : r.error_code, 'timeout');
+  assertEquals(
+    s.rows.map((x) => x.error_code),
+    ['timeout'],
+  );
+});
+
+Deno.test('look-ups: out of budget between rounds is a timeout', async () => {
+  const times = [0, 0, 125_000];
+  const clock = () => times.shift() ?? 125_000;
+  const s = fakeStore();
+  const r = await callAIWithLookups(
+    {
+      client: toolClient([{ tools: [{ name: 'search_history', input: { query: 'a' } }] }]).client,
+      store: s.store,
+      clock,
+    },
+    req([]),
+  );
+  assertEquals(r.ok ? null : r.error_code, 'timeout');
+  assertEquals(
+    s.rows.map((x) => [x.ok, x.error_code]),
+    [
+      [true, null],
+      [false, 'timeout'],
+    ],
+  );
 });

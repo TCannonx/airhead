@@ -6,7 +6,8 @@ import type { Services } from '../../lib/auth/types';
 import type { JobRow, SystemStatus } from '../../lib/status/systemStatus';
 import SystemStatusRow from './SystemStatusRow';
 
-const today = new Date().toISOString().slice(0, 10);
+const d = new Date();
+const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const job = (over: Partial<JobRow>): JobRow => ({
   job: 'morning_brief',
   local_date: today,
@@ -17,10 +18,17 @@ const job = (over: Partial<JobRow>): JobRow => ({
   ...over,
 });
 
-function setup(status: SystemStatus | null) {
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+function setup(
+  status: Omit<SystemStatus, 'last_run_at'> | null,
+  lastRunAt: string | null = minutesAgo(30),
+) {
   const services: Services = {
     ...localServices(),
-    systemStatus: status ? { fetch: () => Promise.resolve(status) } : undefined,
+    systemStatus: status
+      ? { fetch: () => Promise.resolve({ ...status, last_run_at: lastRunAt }) }
+      : undefined,
   };
   return render(
     <AuthProvider services={services}>
@@ -28,8 +36,6 @@ function setup(status: SystemStatus | null) {
     </AuthProvider>,
   );
 }
-
-const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -57,6 +63,18 @@ describe('SystemStatusRow', () => {
       ai_spend_month_eur: 0,
     });
     expect(await screen.findByText('Needs attention')).toBeInTheDocument();
+  });
+
+  it('says when background jobs stopped running', async () => {
+    setup({ jobs: [job({})], last_sorted_at: null, ai_spend_month_eur: 0 }, minutesAgo(27 * 60));
+    expect(await screen.findByText('Background jobs stopped')).toBeInTheDocument();
+    expect(screen.getByText(/Background jobs haven't run since/)).toBeInTheDocument();
+  });
+
+  it('says it is waiting for the first run when nothing has run yet', async () => {
+    setup({ jobs: [], last_sorted_at: null, ai_spend_month_eur: 0 }, null);
+    expect(await screen.findByText('Not started yet')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for the first background run')).toBeInTheDocument();
   });
 
   it('renders nothing when offline', async () => {

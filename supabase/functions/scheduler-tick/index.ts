@@ -286,23 +286,29 @@ Deno.serve((req) =>
         drainPlanQueue(new Date(), planStore),
         db.rpc('drain_page_queue'),
       ]);
-      await drainReplans(new Date(), replanStore, async (userId, localDate, itemIds) => {
-        await runPlanDay(userId, localDate, new Date(), 'replan', {
-          store: supabasePlanStore(db),
-          ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
-          usage: supabaseUsageStore(db),
-          lookups: planLookups(
-            supabaseHistoryStore(db, (t) => gteSmall(t).catch(() => null)),
-            userId,
-          ),
-          itemIds,
-        });
-      }).catch(() => undefined);
       return {
         plan: plan.status === 'fulfilled' ? plan.value : { failed: true },
         pages: pages.status === 'fulfilled' ? (pages.value.data ?? 0) : { failed: true },
       };
     },
+    // Re-planning (Task 15.3) after the tick, under the one-AI-job-per-tick guard.
+    replan: (maxRuns) =>
+      drainReplans(
+        new Date(),
+        replanStore,
+        (userId, localDate, itemIds) =>
+          runPlanDay(userId, localDate, new Date(), 'replan', {
+            store: supabasePlanStore(db),
+            ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
+            usage: supabaseUsageStore(db),
+            lookups: planLookups(
+              supabaseHistoryStore(db, (t) => gteSmall(t).catch(() => null)),
+              userId,
+            ),
+            itemIds,
+          }),
+        maxRuns,
+      ),
   }),
 );
 
@@ -322,9 +328,10 @@ function tickNow(pusher: Pusher) {
       });
       return res.sent > 0 ? 'sent' : 'none';
     },
+    // Each AI job returns its runner's result: a `failure` there fails the job (I1).
     {
-      brief: async (userId, localDate, at) => {
-        await runMorningBrief(
+      brief: (userId, localDate, at) =>
+        runMorningBrief(
           userId,
           localDate,
           at,
@@ -334,10 +341,9 @@ function tickNow(pusher: Pusher) {
             usage: supabaseUsageStore(db),
           },
           { roundUp: true },
-        );
-      },
-      plan: async (userId, localDate, at) => {
-        await runPlanDay(userId, localDate, at, 'evening', {
+        ),
+      plan: (userId, localDate, at) =>
+        runPlanDay(userId, localDate, at, 'evening', {
           store: supabasePlanStore(db),
           ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
           usage: supabaseUsageStore(db),
@@ -345,40 +351,36 @@ function tickNow(pusher: Pusher) {
             supabaseHistoryStore(db, (t) => gteSmall(t).catch(() => null)),
             userId,
           ),
-        });
-      },
-      dayDigest: async (userId, localDate) => {
-        await runDayDigests(userId, localDate, {
+        }),
+      dayDigest: (userId, localDate) =>
+        runDayDigests(userId, localDate, {
           store: supabaseDayDigestStore(db),
           ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
           usage: supabaseUsageStore(db),
-        });
-      },
-      monthDigest: async (userId, localDate) => {
-        await runMonthDigests(userId, localDate, {
+        }),
+      monthDigest: (userId, localDate) =>
+        runMonthDigests(userId, localDate, {
           store: supabaseMonthDigestStore(db),
           ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
           usage: supabaseUsageStore(db),
-        });
-      },
+        }),
       nudgeStats: async (userId) => {
         await db.rpc('refresh_nudge_stats', { p_user_id: userId });
         // Timing preferences (Task 17.2) from the same outcomes.
-        await runTimingPrefs(userId, new Date(), {
+        return await runTimingPrefs(userId, new Date(), {
           store: supabaseTimingStore(db),
           ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
           usage: supabaseUsageStore(db),
         });
       },
-      pageSummaries: async (userId) => {
-        await runPageSummaries(userId, {
+      pageSummaries: (userId) =>
+        runPageSummaries(userId, {
           store: supabasePageSummaryStore(db, userId),
           ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
           usage: supabaseUsageStore(db),
-        });
-      },
-      planMorning: async (userId, localDate, at) => {
-        await runPlanDay(userId, localDate, at, 'morning', {
+        }),
+      planMorning: (userId, localDate, at) =>
+        runPlanDay(userId, localDate, at, 'morning', {
           store: supabasePlanStore(db),
           ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
           usage: supabaseUsageStore(db),
@@ -386,8 +388,7 @@ function tickNow(pusher: Pusher) {
             supabaseHistoryStore(db, (t) => gteSmall(t).catch(() => null)),
             userId,
           ),
-        });
-      },
+        }),
       planFallback: async (userId, localDate) => {
         // No successful evening run: record that the defaults carried the day (Insights).
         const { data } = await db
@@ -408,8 +409,8 @@ function tickNow(pusher: Pusher) {
           summary: { why: 'no planner run succeeded; the defaults stand' },
         });
       },
-      review: async (userId, localDate) => {
-        await runWeeklyReview(
+      review: (userId, localDate) =>
+        runWeeklyReview(
           userId,
           lastWeekStart(localDate),
           {
@@ -418,18 +419,14 @@ function tickNow(pusher: Pusher) {
             usage: supabaseUsageStore(db),
           },
           { notify: true },
-        );
-        // Scout runs weekly alongside the review, unless switched off (Task 8.11).
-        const { data } = await db.from('settings').select('data').eq('id', userId).maybeSingle();
-        const scout = ((data?.data as Record<string, unknown> | undefined)?.scout ?? {}) as {
-          enabled?: boolean;
-        };
-        if (scout.enabled !== false)
-          await runScout(userId, 'weekly', {
-            store: supabaseScoutStore(db),
-            ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
-            usage: supabaseUsageStore(db),
-          }).catch(() => undefined);
+        ),
+      // Scout (Task 8.11): its own AI job after the review, so the two never share a tick.
+      scout: async (userId) => {
+        await runScout(userId, 'weekly', {
+          store: supabaseScoutStore(db),
+          ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
+          usage: supabaseUsageStore(db),
+        });
       },
     },
   );

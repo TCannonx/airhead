@@ -20,14 +20,20 @@ describe('parseTargets', () => {
 });
 
 describe('keepAlive', () => {
-  it('calls the settings endpoint with the key', async () => {
+  it('calls the keepalive RPC with the key', async () => {
     const f = vi.fn().mockResolvedValue(res(200));
     const out = await keepAlive([target], f as unknown as typeof fetch);
     expect(out).toEqual([{ name: 'dev', ok: true, status: 200 }]);
     expect(f).toHaveBeenCalledTimes(1);
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://x.supabase.co/rest/v1/settings?select=id&limit=1');
-    expect(init.headers).toEqual({ apikey: 'k', Authorization: 'Bearer k' });
+    expect(url).toBe('https://x.supabase.co/rest/v1/rpc/keepalive');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      apikey: 'k',
+      Authorization: 'Bearer k',
+      'Content-Type': 'application/json',
+    });
+    expect(init.body).toBe('{}');
   });
   it('retries once after a 500', async () => {
     const f = vi.fn().mockResolvedValueOnce(res(500)).mockResolvedValueOnce(res(200));

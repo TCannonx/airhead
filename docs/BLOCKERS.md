@@ -4,7 +4,7 @@
 
 ### Stage 1 ready for device testing on dev
 
-Stage 1 of the second-brain overhaul (Phase 19 in `docs/PLAN.md`) is merged and on dev: handwritten notes on a light paper page with readable ink, background jobs that retry instead of getting lost, AI calls that fail fast, sorting that never runs twice over the same captures, a status row at the top of Settings, and the keep-alive moved to Cloudflare. The slow sync tests now run only for sync-related changes and nightly.
+Stage 1 of the second-brain overhaul (Phase 19 in `docs/PLAN.md`) is merged and on dev: handwritten notes on a light paper page with readable ink, background jobs that retry instead of getting lost, AI calls that fail fast, sorting that never runs twice over the same captures, a status row at the top of Settings, and the keep-alive moved to Cloudflare. The slow sync tests now skip only docs-only changes, and run nightly. The final-review fixes (AI failures retried, per-call AI timeouts, a status row that notices a stopped scheduler, a keep-alive that anon may call) are in the same stage.
 
 1. Work through "Stage 1 — Fix what's broken" in `docs/MANUAL-CHECKLIST.md`.
 2. Add the `KEEPALIVE_TARGETS` secret ("Keep-alive secret" below), then check Cloudflare's Logs the next morning.
@@ -103,7 +103,7 @@ Live waits for a `v*` tag, as always.
 
 ### Keep-alive secret (Cloudflare cron)
 
-The daily Supabase keep-alive now runs from a Cloudflare Worker cron (`worker/`, 06:17 UTC), so it costs no GitHub minutes. It needs one secret before it does anything:
+The daily Supabase keep-alive now runs from a Cloudflare Worker cron (`worker/`, 06:17 UTC), so it costs no GitHub minutes. It calls the small `keepalive` database function (`POST /rest/v1/rpc/keepalive`, migration 0063), which the anon key may run. Live gets that function with the v0.1.0 release, so the live line reports `ok: false` until then. It needs one secret before it does anything:
 
 1. Cloudflare dashboard → Workers & Pages → airhead → Settings → Variables and Secrets → Add.
 2. Type: Secret. Name: `KEEPALIVE_TARGETS`.

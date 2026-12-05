@@ -1,6 +1,7 @@
 import { z } from 'npm:zod@4.6.7';
 import { MODELS, type AIClient, type UsageStore } from '../_shared/ai.ts';
 import { costEur } from '../_shared/prices.ts';
+import { AI_LONG_TIMEOUT_MS } from '../_shared/anthropic.ts';
 
 /**
  * The one AI call Scout makes (Task 8.11): web search for the code-built
@@ -85,25 +86,33 @@ export async function scoutWeb(
     return { ...none, ok: false };
   }
   try {
-    const res = await deps.ai.messages.create({
-      model,
-      max_tokens: 3000,
-      system: SCOUT_WEB_SYSTEM,
-      tools: [
-        {
-          type: 'web_search_20260209',
-          name: 'web_search',
-          max_uses: queries.length,
-          user_location: { type: 'approximate', city: location.city, timezone: location.timezone },
-        },
-      ],
-      messages: [
-        {
-          role: 'user',
-          content: `Queries:\n${queries.map((q) => `- ${q}`).join('\n')}`,
-        },
-      ],
-    } as never);
+    const res = await deps.ai.messages.create(
+      {
+        model,
+        max_tokens: 3000,
+        system: SCOUT_WEB_SYSTEM,
+        tools: [
+          {
+            type: 'web_search_20260209',
+            name: 'web_search',
+            max_uses: queries.length,
+            user_location: {
+              type: 'approximate',
+              city: location.city,
+              timezone: location.timezone,
+            },
+          },
+        ],
+        messages: [
+          {
+            role: 'user',
+            content: `Queries:\n${queries.map((q) => `- ${q}`).join('\n')}`,
+          },
+        ],
+      } as never,
+      // Web search is slow: one long try, inside the Edge Function wall clock (Stage 1 review, I4).
+      { timeout: AI_LONG_TIMEOUT_MS, maxRetries: 0 },
+    );
     const r = res as unknown as {
       content: { type: string; text?: string; name?: string; input?: { query?: string } }[];
       usage: {
