@@ -32,7 +32,7 @@ Defined in `src/index.css` with Tailwind v4 `@theme`. Each is a CSS variable (`-
 | `success` (+ `-soft`) | Done, switched on | `text-success`, `bg-success` |
 | `warning` (+ `-soft`) | Waiting, needs attention | `text-warning`, `bg-warning-soft` |
 
-Calendar source colours stay as they are (they are data, not roles). A typed note's writing surface is `.ah-note-page` (paper on the canvas); `.ah-note` styles the note's prose.
+Calendar source colours stay as they are (they are data, not roles). A typed note's writing surface is `.ah-note-page` (paper on the canvas); `.ah-note` styles the note's prose. Handwritten pages are the exception to theming: ink is data (stored colours), so the page is always light paper (`PAPER` in `src/lib/ink/paper.ts`) with dark ink, in every theme.
 
 Dark values are set under `@media (prefers-color-scheme: dark)`. A subtree can force a scheme with `data-theme="dark"` or `data-theme="light"` (the design kit does this). Older `dark:` utilities still follow the system setting.
 

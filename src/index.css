@@ -141,6 +141,13 @@
   --color-warning-soft: #fffbeb;
 }
 
+/* A typed note's writing surface (paper on the canvas). */
+.ah-note-page {
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  padding: 1.5rem;
+}
+
 /* Typed notes (Task 6.3): Tailwind's reset removes heading and list styles. */
 .ah-note h1 {
   font-size: 1.5rem;

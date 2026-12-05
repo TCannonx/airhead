@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- fix(notes): handwriting is drawn on light paper in every theme, so black ink no longer vanishes in dark mode; ink colours and the paper live in `src/lib/ink/paper.ts` (Task 19.1)
 - fix(test): agenda empty-state test pins its date, so Christmas no longer breaks it every December.
 - release: phase 16 (every link becomes an explained reading item, unreadable ones say why, topics that collate themselves, Library → Topics, reading suggestions in free slots) on dev
 - test(ai-eval): reading cases for the real model on dev: a link inside a sentence is explained with type, summary, topics and why it was saved; a fifth link updates its topic page with a note for every link; an unreadable link says why (Task 16.8)

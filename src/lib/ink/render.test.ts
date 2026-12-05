@@ -54,7 +54,7 @@ describe('ink pages as images (Task 6.7)', () => {
     expect(wrapLines('a\nb', 100, (s) => s.length)).toEqual(['a', 'b']);
   });
 
-  it('draws a white page, strokes (highlighter see-through) and text boxes', () => {
+  it('draws a light paper page, strokes (highlighter see-through) and text boxes', () => {
     const { ctx, calls } = fakeCtx();
     const page: InkPage = {
       height: 1400,
@@ -64,7 +64,7 @@ describe('ink pages as images (Task 6.7)', () => {
     drawPage(ctx, page, 1, (d) => d);
     expect(calls).toEqual([
       'scale 1',
-      'rect 1000x1400 #ffffff',
+      'rect 1000x1400 #fdfcf7',
       'fill M #111111 1',
       'fill M #facc15 0.35',
       'text Agenda',

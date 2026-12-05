@@ -9,6 +9,7 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
 import { createNote } from '../../lib/db/notes';
+import InkView from './InkView';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
 // jsdom has no layout; ProseMirror asks for rectangles and hit-testing.
@@ -128,5 +129,33 @@ describe('typed notes (Task 6.3)', () => {
     d.close();
     const router = renderAt(`/library/item/${item.id}`);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/notes/${item.id}`));
+  });
+});
+
+describe('ink paper (Task 19.1)', () => {
+  const PAPER_RGB = 'rgb(253, 252, 247)';
+
+  it('ink page uses light paper in dark mode', async () => {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    try {
+      const d = db();
+      const { item } = await createNote(d, U, DEVICE, { type: 'note', kind: 'ink', title: 'Ink' });
+      d.close();
+      renderAt(`/notes/${item.id}`);
+      const page = await screen.findByTestId('ink-page');
+      expect(getComputedStyle(page).backgroundColor).toBe(PAPER_RGB);
+    } finally {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  });
+
+  it('the read-only ink view uses light paper in dark mode', () => {
+    const doc = { width: 1000, pages: [{ height: 1400, strokes: [], texts: [] }] };
+    render(
+      <div data-theme="dark">
+        <InkView doc={doc as never} />
+      </div>,
+    );
+    expect(getComputedStyle(screen.getByTestId('ink-page')).backgroundColor).toBe(PAPER_RGB);
   });
 });
