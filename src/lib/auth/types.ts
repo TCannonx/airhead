@@ -261,6 +261,8 @@ export interface Services {
   /** AI sorting on the server; absent in local mode. */
   sorting?: SortingService;
   usage?: UsageService;
+  /** Background-job health for Settings; absent in local mode. */
+  systemStatus?: import('../status/systemStatus').StatusService;
   memory?: MemoryService;
   calendars?: CalendarsService;
   imports?: ImportsService;
