@@ -683,18 +683,47 @@ Outcome: timing gets better because of what the owner actually does, and the wee
 - [x] **17.4 Cost reporting and the batch interface.** Insights shows cost per day by run kind from `plan_runs`, look-ups used, and how often defaults carried the day. **Verify** in current Anthropic documentation whether the batch interface is cheaper for the learning pass and weekly review; if so, use it for those two only and record the finding in DECISIONS.
 - [x] **17.5 Release to dev.** As 13.10.
 
-### Phase 18: Capture and findability (outline)
+### Phase 18: replaced
 
-Detailed tasks are written after Phases 13 to 15 have been used for two weeks, from what the owner trips on. Scope agreed so far:
+The Phase 18 outline was replaced on 2026-12-05 by the second-brain overhaul (Phases 19–24). Its pieces not covered there are kept as **later ideas**: the Shortcuts capture pack and setup guide, Shortcuts automations for place-based reminders, a single Today timeline, and Apple Calendar subscribed to the `me_out` feed.
 
-| Piece | Scope |
-| --- | --- |
-| Capture pack | A set of Apple Shortcuts that post to `ingest-capture` with a capture token: text, dictation, photo, Share Sheet, "remind me when I get there". Setup guide for the Home Screen widget, Action Button, Control Centre, Back Tap and Apple Watch. An installed web app cannot have its own widgets on iPhone; Shortcuts stand in |
-| Automations | Shortcuts personal automations (arrive, leave, time of day, car) calling a small endpoint, giving place-based reminders without a native app |
-| Today | One timeline mixing events and tasks with an evening section; a "next thing" card with what to bring, where and when to leave |
-| Search | One search box reachable from every page, across items, notes, pages and topics, with recent items first |
-| Navigation | A simpler tab bar and bottom sheets throughout, measured against the leading calendar and task apps |
-| Apple Calendar as a display | The owner subscribes Apple Calendar to the existing `me_out` feed for Apple's own widgets and travel alerts; Airhead stays the source of truth |
+## Phases 19–24: the second-brain overhaul
+
+Spec: `docs/superpowers/specs/2026-12-05-second-brain-overhaul-design.md`. It supersedes `docs/DESIGN.md` and the 2026-11-16 ai-brain spec where they disagree. The owner chose to have all six stages built unattended, in order, in the usual way (section 3 of CLAUDE.md). Each phase has its own detailed plan in `docs/superpowers/plans/`; **write the next phase's plan with superpowers:writing-plans when you reach it**, against the code as it then stands, and add its tasks here in the same PR as the plan.
+
+### Phase 19: Fix what's broken (stage 1)
+
+Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
+
+- [ ] **19.1 Ink on light paper.**
+- [ ] **19.2 Job ledger in the database.**
+- [ ] **19.3 scheduler-tick runs jobs through the ledger.**
+- [ ] **19.4 AI client time limits and low effort for small calls.**
+- [ ] **19.5 Sorting claims its captures.**
+- [ ] **19.6 System status in Settings.**
+- [ ] **19.7 Keep-alive from Cloudflare, honest live check.**
+- [ ] **19.8 Run the slow sync tests only when they can matter.**
+- [ ] **19.9 Stage 1 release.**
+
+### Phase 20: New shell (stage 2) — plan to be written
+
+Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Suggestions screen, grouped Settings with Labs (spec 5.1–5.4, 5.8, 10).
+
+### Phase 21: Second-brain data (stage 3) — plan to be written
+
+Folders, quick facts (secret values never sent to AI), metadata columns, item_links, sorting that fills them, Library, the note page, and the one-off backfill of existing items as confirmed (spec 5.5, 5.6, 6, 7).
+
+### Phase 22: Recall (stage 4) — plan to be written
+
+Ask with date and person filters and quick facts, search across everything, the browser three-pane layout and Ctrl/Cmd+K capture (spec 5.1, 5.7, 7).
+
+### Phase 23: Links and handwriting (stage 5) — plan to be written
+
+Link "why it matters" and related sources, ink transcription on idle, the shape tool, palm rejection and drawing performance (spec 5.6, 5.10, 7).
+
+### Phase 24: Task conversation and Idea export (stage 6) — plan to be written
+
+item_messages with Tell Airhead and Private note, the Idea brief replacing the Workshop, and Export to Claude Code (spec 5.6, 5.9).
 
 ## Phases 5–9 (outline)
 
