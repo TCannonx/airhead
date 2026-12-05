@@ -18,7 +18,9 @@ import ReviewPage from '../features/review/ReviewPage';
 import NotePage from '../features/notes/NotePage';
 import WorkshopPage from '../features/workshop/WorkshopPage';
 import DesignKitPage from '../ui/DesignKitPage';
+import LabsPage from '../features/settings/LabsPage';
 import AppLayout from './AppLayout';
+import { LabRoute } from './LabRoute';
 
 export const routes: RouteObject[] = [
   {
@@ -37,14 +39,43 @@ export const routes: RouteObject[] = [
       { path: 'library/item/:id', Component: ItemPage },
       { path: 'library/trash', Component: TrashPage },
       { path: 'library/lists', Component: ListsPage },
-      { path: 'library/pages', Component: PagesPage },
-      { path: 'library/pages/:id', Component: PageView },
+      {
+        path: 'library/pages',
+        element: (
+          <LabRoute lab="pages">
+            <PagesPage />
+          </LabRoute>
+        ),
+      },
+      {
+        path: 'library/pages/:id',
+        element: (
+          <LabRoute lab="pages">
+            <PageView />
+          </LabRoute>
+        ),
+      },
       { path: 'library/topics', Component: TopicsPage },
       { path: 'library/topics/:id', Component: TopicView },
-      { path: 'insights', Component: InsightsPage },
+      {
+        path: 'insights',
+        element: (
+          <LabRoute lab="insights">
+            <InsightsPage />
+          </LabRoute>
+        ),
+      },
+      { path: 'settings/labs', Component: LabsPage },
       { path: 'settings', Component: SettingsPage },
       { path: 'work', Component: WorkPage },
-      { path: 'review', Component: ReviewPage },
+      {
+        path: 'review',
+        element: (
+          <LabRoute lab="weekly_review">
+            <ReviewPage />
+          </LabRoute>
+        ),
+      },
       { path: 'notes/:id', Component: NotePage },
       { path: 'workshop/:id', Component: WorkshopPage },
       // Hidden design kit (Settings → About → Design kit).

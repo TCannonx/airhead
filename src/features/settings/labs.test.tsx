@@ -1,0 +1,87 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { routes } from '../../app/routes';
+import { AuthProvider } from '../../lib/auth/AuthProvider';
+import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
+import { DataProvider } from '../../lib/db/DataProvider';
+import { openUserDb } from '../../lib/db/db';
+import { updateSettingsData } from '../../lib/db/settings';
+import { AppLockProvider } from '../applock/AppLockProvider';
+
+const U = LOCAL_USER_ID;
+const db = () => openUserDb(U);
+const LABELS = [
+  'Insights and AI costs',
+  'Scout ideas',
+  'Pages and Topics',
+  'Memory check-up',
+  'Planner costs',
+  'Weekly review',
+];
+
+beforeEach(async () => {
+  localStorage.clear();
+  await db().delete();
+});
+
+function setup(path: string) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+  render(
+    <AuthProvider services={localServices()}>
+      <DataProvider userId={U}>
+        <AppLockProvider>
+          <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+        </AppLockProvider>
+      </DataProvider>
+    </AuthProvider>,
+  );
+}
+
+describe('Labs (Task 20.1)', () => {
+  it('labs page lists six toggles, all off', async () => {
+    setup('/settings/labs');
+    for (const label of LABELS) {
+      expect(await screen.findByRole('switch', { name: label })).toHaveAttribute(
+        'aria-checked',
+        'false',
+      );
+    }
+    expect(screen.getAllByRole('switch')).toHaveLength(6);
+  });
+
+  it('toggling Scout ideas saves labs.scout', async () => {
+    setup('/settings/labs');
+    await userEvent.click(await screen.findByRole('switch', { name: 'Scout ideas' }));
+    await waitFor(async () =>
+      expect((await db().settings.get(U))?.data).toMatchObject({ labs: { scout: true } }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Scout ideas' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      ),
+    );
+  });
+
+  it('labs page explains that data is kept', async () => {
+    setup('/settings/labs');
+    expect(
+      await screen.findByText(/Turning a Lab off hides it\. Nothing is deleted\./),
+    ).toBeInTheDocument();
+  });
+
+  it('a gated route redirects to Labs when off', async () => {
+    setup('/insights');
+    expect(await screen.findByRole('heading', { name: 'Labs', level: 1 })).toBeInTheDocument();
+  });
+
+  it('a gated route renders when on', async () => {
+    await updateSettingsData(db(), U, { labs: { insights: true } });
+    setup('/insights');
+    expect(await screen.findByRole('heading', { name: 'Insights', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Labs' })).not.toBeInTheDocument();
+  });
+});

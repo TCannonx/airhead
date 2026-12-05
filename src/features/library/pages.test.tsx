@@ -7,6 +7,8 @@ import { routes } from '../../app/routes';
 import { AuthProvider } from '../../lib/auth/AuthProvider';
 import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
+import { updateSettingsData } from '../../lib/db/settings';
+import { ALL_LABS_ON } from '../../lib/labs';
 import { openUserDb } from '../../lib/db/db';
 import { baseRecord, newItem, save } from '../../lib/db/repository';
 import { pageItemSchema, pageSchema, type Page } from '../../lib/schemas/records';
@@ -80,6 +82,8 @@ async function seed() {
 beforeEach(async () => {
   localStorage.clear();
   await db().delete();
+  // Labs default off; these tests need the gated pages.
+  await updateSettingsData(db(), U, { labs: ALL_LABS_ON });
 });
 
 describe('Library → Pages (Task 14.10)', () => {

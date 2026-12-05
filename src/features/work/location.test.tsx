@@ -7,6 +7,8 @@ import { routes } from '../../app/routes';
 import { AuthProvider } from '../../lib/auth/AuthProvider';
 import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
+import { updateSettingsData } from '../../lib/db/settings';
+import { ALL_LABS_ON } from '../../lib/labs';
 import { openUserDb } from '../../lib/db/db';
 import { workDayId } from '../../lib/db/workDays';
 import { AppLockProvider } from '../applock/AppLockProvider';
@@ -39,6 +41,8 @@ beforeEach(async () => {
   vi.setSystemTime(new Date('2026-07-14T08:00:00Z')); // Tuesday: Office by default
   localStorage.clear();
   await db().delete();
+  // Labs default off; these tests need the gated pages.
+  await updateSettingsData(db(), U, { labs: ALL_LABS_ON });
 });
 afterEach(() => {
   vi.useRealTimers();

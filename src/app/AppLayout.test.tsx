@@ -85,7 +85,8 @@ describe('AppLayout', () => {
     expect(current).toHaveTextContent('Capture');
   });
 
-  it.each(['Today', 'Inbox', 'Library', 'Insights', 'Settings'])('routes to %s', (name) => {
+  // Insights is a Lab, so its route is tested in labs.test.tsx.
+  it.each(['Today', 'Inbox', 'Library', 'Settings'])('routes to %s', (name) => {
     renderAt(1024, `/${name.toLowerCase()}`);
     expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
   });

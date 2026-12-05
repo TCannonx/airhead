@@ -7,6 +7,8 @@ import { routes } from '../../app/routes';
 import { AuthProvider } from '../../lib/auth/AuthProvider';
 import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
+import { updateSettingsData } from '../../lib/db/settings';
+import { ALL_LABS_ON } from '../../lib/labs';
 import { openUserDb } from '../../lib/db/db';
 import { newItem, save } from '../../lib/db/repository';
 import { reviewTasks } from '../../lib/db/review';
@@ -43,6 +45,8 @@ beforeEach(async () => {
   vi.setSystemTime(new Date('2026-07-14T20:00:00Z')); // 21:00 Irish time
   localStorage.clear();
   await db().delete();
+  // Labs default off; these tests need the gated pages.
+  await updateSettingsData(db(), U, { labs: ALL_LABS_ON });
   const d = db();
   await save(d, 'items', task('Send invoice', { due_at: '2026-07-14T16:00:00.000Z' }));
   await save(d, 'items', task('Call plumber', { top3_date: '2026-07-14', carry_count: 2 }));

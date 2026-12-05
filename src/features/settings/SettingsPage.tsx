@@ -18,6 +18,7 @@ import TodaySettings from './TodaySettings';
 import PrepRules from './PrepRules';
 import WorkSettings from './WorkSettings';
 import { loadLatestVersion } from '../../lib/pwa/loadLatest';
+import { useLab } from '../../lib/labs';
 import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
 import { Button } from '../../ui/Button';
@@ -48,6 +49,8 @@ export default function SettingsPage() {
   );
   const [signOutError, setSignOutError] = useState<string | null>(null);
 
+  const scoutLab = useLab('scout');
+  const checkupLab = useLab('checkup');
   const local = services.auth.mode === 'local';
 
   return (
@@ -201,17 +204,21 @@ export default function SettingsPage() {
         <LinkedCalendars />
       </PanelSection>
 
-      <PanelSection title="Scout">
-        <ScoutSettingsPanel />
-      </PanelSection>
+      {scoutLab && (
+        <PanelSection title="Scout">
+          <ScoutSettingsPanel />
+        </PanelSection>
+      )}
 
       <Section title="Memory">
         <Card>
           <MemorySettings />
-          <div className="mt-6 border-t border-border pt-4">
-            <h3 className="mb-2 text-footnote font-medium">Check-up</h3>
-            <CheckupPanel />
-          </div>
+          {checkupLab && (
+            <div className="mt-6 border-t border-border pt-4">
+              <h3 className="mb-2 text-footnote font-medium">Check-up</h3>
+              <CheckupPanel />
+            </div>
+          )}
         </Card>
       </Section>
 

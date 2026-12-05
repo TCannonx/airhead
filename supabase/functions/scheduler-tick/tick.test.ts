@@ -492,6 +492,7 @@ Deno.test('a failing brief does not stop the rest of the tick', async () => {
 
 Deno.test('the weekly review runs on the chosen day and time, once (Task 8.3)', async () => {
   const only = {
+    labs: { weekly_review: true },
     notifications: {
       types: { evening_review: false, checklist: false, slip: false, leave_runout: false },
     },
@@ -514,7 +515,10 @@ Deno.test('the weekly review runs on the chosen day and time, once (Task 8.3)', 
   assertEquals(runs, [`${U} 2026-07-19`]);
 
   const friday = memory({
-    settings: { notifications: { ...only.notifications, review_day: 4, review_time: '17:00' } },
+    settings: {
+      labs: { weekly_review: true },
+      notifications: { ...only.notifications, review_day: 4, review_time: '17:00' },
+    },
   });
   const fridayRuns: string[] = [];
   await runTick(at('2026-07-17T16:00:00Z'), friday.store, friday.send, {
@@ -917,12 +921,45 @@ Deno.test('scout is its own AI job after the weekly review, and can be switched 
   const extras = { review: () => Promise.resolve(), scout: () => Promise.resolve() };
   // Sunday 19 July 2026, 19:00 Irish time (the default review time).
   const t = at('2026-07-19T18:00:00Z');
-  const m = memory({ settings: { notifications: { types } } });
+  const labs = { scout: true, weekly_review: true };
+  const m = memory({ settings: { labs, notifications: { types } } });
   assertEquals((await runTick(t, m.store, m.send, extras)).jobs, ['weekly_review']);
   assertEquals((await runTick(t, m.store, m.send, extras)).jobs, ['scout']);
-  const off = memory({ settings: { notifications: { types }, scout: { enabled: false } } });
+  const off = memory({ settings: { labs, notifications: { types }, scout: { enabled: false } } });
   await runTick(t, off.store, off.send, extras);
   assertEquals((await runTick(t, off.store, off.send, extras)).jobs, []);
+});
+
+Deno.test('scout and weekly review are skipped when their Labs are off (Task 20.1)', async () => {
+  const types = { evening_review: false, checklist: false, slip: false, leave_runout: false };
+  const extras = { review: () => Promise.resolve(), scout: () => Promise.resolve() };
+  const t = at('2026-07-19T18:00:00Z');
+  const m = memory({ settings: { notifications: { types } } });
+  assertEquals((await runTick(t, m.store, m.send, extras)).jobs, []);
+  const one = memory({ settings: { labs: { scout: 'yes' }, notifications: { types } } });
+  assertEquals((await runTick(t, one.store, one.send, extras)).jobs, []);
+});
+
+Deno.test('they run when labs.scout and labs.weekly_review are true (Task 20.1)', async () => {
+  const types = { evening_review: false, checklist: false, slip: false, leave_runout: false };
+  const extras = { review: () => Promise.resolve(), scout: () => Promise.resolve() };
+  const t = at('2026-07-19T18:00:00Z');
+  const m = memory({
+    settings: { labs: { scout: true, weekly_review: true }, notifications: { types } },
+  });
+  const jobs = [
+    ...(await runTick(t, m.store, m.send, extras)).jobs,
+    ...(await runTick(t, m.store, m.send, extras)).jobs,
+  ];
+  assertEquals(jobs, ['weekly_review', 'scout']);
+  // Each Lab gates only its own job.
+  const reviewOnly = memory({
+    settings: { labs: { weekly_review: true }, notifications: { types } },
+  });
+  assertEquals((await runTick(t, reviewOnly.store, reviewOnly.send, extras)).jobs, [
+    'weekly_review',
+  ]);
+  assertEquals((await runTick(t, reviewOnly.store, reviewOnly.send, extras)).jobs, []);
 });
 
 Deno.test('rejected ledger calls never stop the tick or later users', async () => {

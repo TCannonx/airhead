@@ -9,6 +9,8 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import type { Services, UsageService } from '../../lib/auth/types';
 import type { PriceRow, UsageRow } from '../../lib/ai/usage';
 import { DataProvider } from '../../lib/db/DataProvider';
+import { updateSettingsData } from '../../lib/db/settings';
+import { ALL_LABS_ON } from '../../lib/labs';
 import { openUserDb } from '../../lib/db/db';
 import { AppLockProvider } from '../applock/AppLockProvider';
 import PlanCosts from './PlanCosts';
@@ -81,6 +83,8 @@ const fakeUsage = () => ({
 beforeEach(async () => {
   localStorage.clear();
   await db().delete();
+  // Labs default off; these tests need the gated pages.
+  await updateSettingsData(db(), U, { labs: ALL_LABS_ON });
 });
 
 describe('Insights → AI usage', () => {
