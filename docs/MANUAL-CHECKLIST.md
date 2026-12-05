@@ -278,6 +278,14 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 - [ ] [ ] [ ] Sunday's weekly review mentions how the reminders went and, when something keeps slipping, proposes moving, splitting or dropping it under Inbox → Needs your OK; nothing changes until you approve, and Undo works
 - [ ] [ ] [ ] Insights → Planner costs shows the last 14 days by run kind, look-ups, and days the defaults carried
 
+## Stage 1 — Fix what's broken
+
+- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] In dark mode, open an existing handwritten note: the page is light paper and the ink is easy to read
+- [ ] [ ] [ ] Draw a line in each ink colour (black, blue, red, green) and with the highlighter: each is clear on the paper
+- [ ] [ ] [ ] Settings shows the status row at the top: "All systems working" with when captures were last sorted (hidden when offline)
+- [ ] After setting `KEEPALIVE_TARGETS` (BLOCKERS), Cloudflare → Workers & Pages → airhead → Logs shows the 06:17 UTC run with `ok: true` for dev and live
+
 ## v0.1 release
 
 - [ ] Everything above is ticked
