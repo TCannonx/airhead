@@ -702,7 +702,7 @@ Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
 - [x] **19.5 Sorting claims its captures.**
 - [x] **19.6 System status in Settings.**
 - [x] **19.7 Keep-alive from Cloudflare, honest live check.**
-- [ ] **19.8 Run the slow sync tests only when they can matter.**
+- [x] **19.8 Run the slow sync tests only when they can matter.**
 - [ ] **19.9 Stage 1 release.**
 
 ### Phase 20: New shell (stage 2) — plan to be written
