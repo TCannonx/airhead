@@ -7,7 +7,7 @@ export default mergeConfig(
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
-      include: ['src/**/*.test.{ts,tsx}', 'tests/node/**/*.test.ts'],
+      include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts', 'tests/node/**/*.test.ts'],
       restoreMocks: true,
     },
   }),

@@ -701,7 +701,7 @@ Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
 - [x] **19.4 AI client time limits and low effort for small calls.**
 - [x] **19.5 Sorting claims its captures.**
 - [x] **19.6 System status in Settings.**
-- [ ] **19.7 Keep-alive from Cloudflare, honest live check.**
+- [x] **19.7 Keep-alive from Cloudflare, honest live check.**
 - [ ] **19.8 Run the slow sync tests only when they can matter.**
 - [ ] **19.9 Stage 1 release.**
 

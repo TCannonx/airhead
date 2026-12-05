@@ -4,10 +4,15 @@
 {
   "name": "airhead",
   "compatibility_date": "2026-11-01",
+  // Non-asset requests reach the Worker, which hands them to ASSETS (SPA fallback still applies);
+  // the cron below keeps the Supabase projects awake (secret KEEPALIVE_TARGETS, see docs/BLOCKERS.md).
+  "main": "worker/index.ts",
+  "triggers": { "crons": ["17 6 * * *"] },
   // PR builds run `wrangler preview`, which needs this block (it can be empty).
   "previews": {},
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // Unknown paths (e.g. /share, /today) get index.html; public/_headers still applies.
     "not_found_handling": "single-page-application",
   },

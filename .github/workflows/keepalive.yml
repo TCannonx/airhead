@@ -2,6 +2,8 @@ name: Keep-alive
 
 # The Supabase free plan pauses a project after 7 days without activity.
 # Call each project's health function (which queries the database) daily.
+# The Cloudflare Worker cron (worker/) is the primary keep-alive; this is the fallback
+# until the owner sets KEEPALIVE_TARGETS (docs/BLOCKERS.md), then it can be removed.
 on:
   schedule:
     - cron: '17 6 * * *'
@@ -21,7 +23,15 @@ jobs:
     env:
       REF: ${{ matrix.project == 'dev' && secrets.SUPABASE_PROJECT_REF_DEV || secrets.SUPABASE_PROJECT_REF_LIVE }}
     steps:
+      - name: Skip live until released
+        if: matrix.project == 'live'
+        run: |
+          if [ -z "$(git ls-remote --tags https://github.com/${{ github.repository }} 'refs/tags/v*')" ]; then
+            echo "::notice::Skipped live: no release yet (live has no functions until v0.1.0)"
+            echo "SKIP_LIVE=1" >> "$GITHUB_ENV"
+          fi
       - name: Call health
+        if: env.SKIP_LIVE != '1'
         run: |
           if [ -z "$REF" ]; then
             echo "::notice::Skipped ${{ matrix.project }}: project ref secret not set yet (see docs/BLOCKERS.md)."
