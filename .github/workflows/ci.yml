@@ -2,9 +2,13 @@ name: CI
 
 # Pull requests only: a squash merge lands exactly the tested, up-to-date
 # branch, so re-running everything on main only doubled the minutes used.
+# The nightly schedule runs only the e2e sync tests (other jobs skip it).
 on:
   pull_request:
   workflow_dispatch:
+  # Nightly: the sync tests run on main even when no PR touched sync code.
+  schedule:
+    - cron: '30 2 * * *'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,6 +22,7 @@ jobs:
   # in whole minutes, so three one-minute jobs cost three minutes.
   checks:
     name: checks
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       # The repo root's package.json belongs to the app; Deno must not read it.
@@ -41,6 +46,7 @@ jobs:
 
   unit:
     name: unit tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,6 +59,7 @@ jobs:
 
   e2e:
     name: e2e tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -75,16 +82,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Only sync-related changes (and nightly or manual runs) need the slow stack;
+      # otherwise every later step is skipped and the required check still passes.
+      - name: Decide whether sync tests are needed
+        id: decide
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$changed"
+          if echo "$changed" | grep -Eq '^(supabase/|src/lib/(sync|db|schemas)/|tests/(e2e-sync|mock-ai)/|playwright\.sync\.config\.ts$|package-lock\.json$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "::notice::No sync-related changes: e2e sync tests skipped"
+          fi
       - uses: actions/setup-node@v7
+        if: steps.decide.outputs.run == 'true'
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+        if: steps.decide.outputs.run == 'true'
       - run: npx playwright install --with-deps chromium
+        if: steps.decide.outputs.run == 'true'
       # Auth, REST, Realtime and the local mail catcher are needed; the rest isn't.
       # Runners sometimes fail Docker's port binding ("address already in use");
       # clean up and retry instead of failing the run.
       - name: Start the local stack
+        if: steps.decide.outputs.run == 'true'
         run: |
           for attempt in 1 2 3; do
             npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta && exit 0
@@ -94,6 +120,7 @@ jobs:
           done
           exit 1
       - name: Point the app at the local stack
+        if: steps.decide.outputs.run == 'true'
         run: |
           npx supabase status -o env > /tmp/sb.env
           echo "variables available: $(cut -d= -f1 /tmp/sb.env | tr '\n' ' ')"
@@ -108,6 +135,7 @@ jobs:
       # pg_cron's own schedules are stopped so nothing runs in the background
       # mid-test; tests run the dispatchers themselves (tests/e2e-sync/db.ts).
       - name: Let the local database call the functions
+        if: steps.decide.outputs.run == 'true'
         run: |
           set -a; . /tmp/sb.env; set +a
           psql --version
@@ -120,6 +148,7 @@ jobs:
       # The Edge Functions run for real; their AI calls go to a stand-in that
       # answers with worked-out outputs and rejects what the real API would.
       - name: Start the stand-in AI and the Edge Functions
+        if: steps.decide.outputs.run == 'true'
         run: |
           nohup node tests/mock-ai/server.mjs 4010 > /tmp/mock-ai.log 2>&1 &
           nohup npx supabase functions serve --env-file tests/mock-ai/functions.env > /tmp/functions.log 2>&1 &
@@ -130,11 +159,12 @@ jobs:
           done
           echo "functions did not start"; cat /tmp/functions.log; exit 1
       - run: npx playwright test --config playwright.sync.config.ts
-      - if: always()
+        if: steps.decide.outputs.run == 'true'
+      - if: always() && steps.decide.outputs.run == 'true'
         run: |
           echo "--- mock-ai"; cat /tmp/mock-ai.log || true
           echo "--- functions"; tail -n 200 /tmp/functions.log || true
-      - if: failure()
+      - if: failure() && steps.decide.outputs.run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: playwright-sync-report
@@ -145,6 +175,7 @@ jobs:
 
   db:
     name: database tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
