@@ -1,9 +1,10 @@
+import { HIGHLIGHTER, PAPER } from './paper';
 import { PAGE_WIDTH, strokePath, type InkDoc, type InkPage } from './strokes';
 import { TEXT_BOX_WIDTH } from './texts';
 
 /**
  * Handwritten pages as PNG images for Summarise (Task 6.7, vision). Pages are
- * drawn on a white canvas at a scale that keeps the long side within
+ * drawn on a light paper canvas at a scale that keeps the long side within
  * MAX_SIDE pixels (the model reads that size fine and uploads stay small).
  * Empty pages are skipped; at most MAX_PAGES are sent.
  */
@@ -56,12 +57,12 @@ export function drawPage(
 ): void {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, PAGE_WIDTH, page.height);
   for (const s of page.strokes) {
     const d = strokePath(s);
     if (!d) continue;
-    ctx.globalAlpha = s.tool === 'highlighter' ? 0.35 : 1;
+    ctx.globalAlpha = s.tool === 'highlighter' ? HIGHLIGHTER.opacity : 1;
     ctx.fillStyle = s.color;
     ctx.fill(makePath(d));
   }

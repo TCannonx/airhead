@@ -1772,3 +1772,7 @@ Decisions and library versions, newest first.
 
 - `ai-eval/readingRun.ts` runs spec cases 4 to 6 through the real `enrichLink` and page-summary code with saved page and link text (no fetching: the evaluator must not depend on a live site). Case 6 (unreadable) makes no AI call by design. Two small calls a run, inside the same hash-or-daily trigger, which now also covers the link and topic prompts.
 - The release part of 16.8 is its own PR (`release: phase 16`), opened once every Phase 16 task has merged.
+
+## Ink on light paper (Task 19.1, 2026-12-05)
+
+- The handwritten page (editor, read-only view, image render for summaries) is always light paper `#fdfcf7` with a faint dot grid, set inline so it never follows the theme. Commit 7d27641 had moved it to `bg-surface`, which made black ink invisible in dark mode. All four stored ink colours (and the legacy ones) reach 4.5:1 on the paper, so no render-time `legacyInk` mapping was needed. Text boxes use the first ink colour, not `text-fg`. Typed notes keep the theme (`.ah-note-page` already existed).

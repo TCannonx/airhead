@@ -1,4 +1,5 @@
 import { PAGE_WIDTH, strokePath, type InkDoc } from '../../lib/ink/strokes';
+import { HIGHLIGHTER, INK_BLACK, PAPER_STYLE } from '../../lib/ink/paper';
 import { TEXT_BOX_WIDTH } from '../../lib/ink/texts';
 
 /**
@@ -14,15 +15,16 @@ export default function InkView({ doc }: { doc: InkDoc }) {
             role="img"
             aria-label={`Handwritten page ${n + 1} (view only)`}
             viewBox={`0 0 ${PAGE_WIDTH} ${page.height}`}
-            className="w-full rounded-lg border border-border/60 bg-surface shadow-sm"
-            style={{ aspectRatio: `${PAGE_WIDTH} / ${page.height}` }}
+            data-testid="ink-page"
+            className="w-full rounded-lg border border-border/60 shadow-sm"
+            style={{ ...PAPER_STYLE, aspectRatio: `${PAGE_WIDTH} / ${page.height}` }}
           >
             {page.strokes.map((s, i) => (
               <path
                 key={i}
                 d={strokePath(s)}
                 fill={s.color}
-                opacity={s.tool === 'highlighter' ? 0.35 : 1}
+                opacity={s.tool === 'highlighter' ? HIGHLIGHTER.opacity : 1}
               />
             ))}
           </svg>
@@ -31,8 +33,9 @@ export default function InkView({ doc }: { doc: InkDoc }) {
             .map((t) => (
               <p
                 key={t.id}
-                className="absolute px-2 text-lg text-fg"
+                className="absolute px-2 text-lg"
                 style={{
+                  color: INK_BLACK,
                   left: `${(t.x / PAGE_WIDTH) * 100}%`,
                   top: `${(t.y / page.height) * 100}%`,
                   width: `${(TEXT_BOX_WIDTH / PAGE_WIDTH) * 100}%`,

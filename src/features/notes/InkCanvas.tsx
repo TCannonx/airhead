@@ -22,6 +22,7 @@ import {
   type Tool,
 } from '../../lib/ink/strokes';
 import { copyInk, pasted, useInkClipboard } from '../../lib/ink/clipboard';
+import { HIGHLIGHTER, INK_BLACK, INK_COLORS, PAPER_STYLE } from '../../lib/ink/paper';
 import { recognise, type Snapped } from '../../lib/ink/shapes';
 import {
   EMPTY_SELECTION,
@@ -38,17 +39,10 @@ export const INK_SAVE_DEBOUNCE_MS = 800;
 /** Hold the pen still this long at the end of a stroke to snap it to a shape (Task 9.4). */
 export const SNAP_HOLD_MS = 500;
 
-const COLORS: [string, string][] = [
-  ['#111827', 'Black'],
-  ['#2563eb', 'Blue'],
-  ['#dc2626', 'Red'],
-  ['#15803d', 'Green'],
-];
 const WIDTHS: [number, string][] = [
   [3.5, 'Thin'],
   [7, 'Thick'],
 ];
-const HIGHLIGHTER = { color: '#facc15', width: 18 };
 
 type Mode = Tool | 'eraser' | 'text' | 'lasso';
 
@@ -65,7 +59,7 @@ export default function InkCanvas({ doc, onSave }: { doc: InkDoc; onSave: (doc: 
   const [focusId, setFocusId] = useState<string | null>(null);
   const moving = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const [mode, setMode] = useState<Mode>('pen');
-  const [color, setColor] = useState(COLORS[0]?.[0] ?? '#111827');
+  const [color, setColor] = useState(INK_BLACK);
   const [width, setWidth] = useState(WIDTHS[0]?.[0] ?? 3.5);
   const [live, setLive] = useState<InkPoint[] | null>(null);
   // Lasso (Task 9.1): the loop being drawn, and what it caught.
@@ -357,7 +351,7 @@ export default function InkCanvas({ doc, onSave }: { doc: InkDoc; onSave: (doc: 
         <ToolButton pressed={mode === 'pen'} onClick={() => pick('pen')}>
           Pen
         </ToolButton>
-        {COLORS.map(([c, name]) => (
+        {INK_COLORS.map(([c, name]) => (
           <button
             key={c}
             type="button"
@@ -421,8 +415,13 @@ export default function InkCanvas({ doc, onSave }: { doc: InkDoc; onSave: (doc: 
           role="img"
           aria-label="Handwritten page"
           viewBox={`0 0 ${PAGE_WIDTH} ${height}`}
-          className="w-full rounded-lg border border-border/60 bg-surface shadow-sm"
-          style={{ touchAction: 'none', aspectRatio: `${PAGE_WIDTH} / ${height}` }}
+          data-testid="ink-page"
+          className="w-full rounded-lg border border-border/60 shadow-sm"
+          style={{
+            ...PAPER_STYLE,
+            touchAction: 'none',
+            aspectRatio: `${PAGE_WIDTH} / ${height}`,
+          }}
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}
@@ -441,7 +440,7 @@ export default function InkCanvas({ doc, onSave }: { doc: InkDoc; onSave: (doc: 
               data-stroke={i < strokes.length ? 'saved' : 'live'}
               d={strokePath(s)}
               fill={s.color}
-              opacity={s.tool === 'highlighter' ? 0.35 : 1}
+              opacity={s.tool === 'highlighter' ? HIGHLIGHTER.opacity : 1}
             />
           ))}
           {loop && loop.length > 1 && (
@@ -511,6 +510,7 @@ export default function InkCanvas({ doc, onSave }: { doc: InkDoc; onSave: (doc: 
             )}
             <input
               aria-label="Text box"
+              style={{ color: INK_BLACK }}
               value={t.text}
               autoFocus={focusId === t.id}
               onChange={(e) => {
@@ -521,7 +521,7 @@ export default function InkCanvas({ doc, onSave }: { doc: InkDoc; onSave: (doc: 
               onBlur={() => {
                 if (!t.text.trim()) setTexts((cur) => removeText(cur, t.id));
               }}
-              className="w-full min-w-0 rounded border border-transparent bg-transparent px-1 text-lg text-fg hover:border-border focus:border-accent focus:outline-none"
+              className="w-full min-w-0 rounded border border-transparent bg-transparent px-1 text-lg hover:border-border focus:border-accent focus:outline-none"
             />
             {mode === 'text' && (
               <button

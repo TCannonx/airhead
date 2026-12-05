@@ -695,7 +695,7 @@ Spec: `docs/superpowers/specs/2026-12-05-second-brain-overhaul-design.md`. It su
 
 Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
 
-- [ ] **19.1 Ink on light paper.**
+- [x] **19.1 Ink on light paper.**
 - [ ] **19.2 Job ledger in the database.**
 - [ ] **19.3 scheduler-tick runs jobs through the ledger.**
 - [ ] **19.4 AI client time limits and low effort for small calls.**
