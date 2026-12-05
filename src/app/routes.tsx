@@ -3,7 +3,7 @@ import CalendarPage from '../features/calendar/CalendarPage';
 import ImportPage from '../features/calendar/ImportPage';
 import CapturePage from '../features/capture/CapturePage';
 import SharePage from '../features/capture/SharePage';
-import InboxPage from '../features/inbox/InboxPage';
+import AskPage from '../features/ask/AskPage';
 import InsightsPage from '../features/insights/InsightsPage';
 import ItemPage from '../features/library/ItemPage';
 import LibraryPage from '../features/library/LibraryPage';
@@ -11,6 +11,7 @@ import ListsPage from '../features/library/ListsPage';
 import PagesPage, { PageView } from '../features/library/PagesPage';
 import TopicsPage, { TopicView } from '../features/library/TopicsPage';
 import TrashPage from '../features/library/TrashPage';
+import SuggestionsPage from '../features/suggestions/SuggestionsPage';
 import SettingsPage from '../features/settings/SettingsPage';
 import TodayPage from '../features/today/TodayPage';
 import WorkPage from '../features/leave/WorkPage';
@@ -34,7 +35,10 @@ export const routes: RouteObject[] = [
       { path: 'today', Component: TodayPage },
       { path: 'calendar', Component: CalendarPage },
       { path: 'calendar/import', Component: ImportPage },
-      { path: 'inbox', Component: InboxPage },
+      { path: 'ask', Component: AskPage },
+      { path: 'suggestions', Component: SuggestionsPage },
+      // Old notifications, bookmarks and shortcuts still land somewhere useful.
+      { path: 'inbox', element: <Navigate to="/suggestions" replace /> },
       { path: 'library', Component: LibraryPage },
       { path: 'library/item/:id', Component: ItemPage },
       { path: 'library/trash', Component: TrashPage },

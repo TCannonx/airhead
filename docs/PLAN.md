@@ -710,7 +710,7 @@ Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
 Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Suggestions screen, grouped Settings with Labs (spec 5.1–5.4, 5.8, 10). Plan: `docs/superpowers/plans/2026-12-05-stage-2-new-shell.md`.
 
 - [x] **20.1 Labs.** Six Lab toggles (default off) gate hidden routes and the Scout and weekly review jobs.
-- [ ] **20.2 Four tabs, header gear, Ask tab.** Capture · Today · Library · Ask; `/inbox` redirects to `/suggestions`.
+- [x] **20.2 Four tabs, header gear, Ask tab.** Capture · Today · Library · Ask; `/inbox` redirects to `/suggestions`.
 - [ ] **20.3 Capture is only capture.** Box, five buttons, "Saved. Airhead will file it · View"; the receipt moves to the item page.
 - [ ] **20.4 One suggestion list and the Suggestions screen.** Questions, suggested and approve cards; Done by Airhead with Undo.
 - [ ] **20.5 Today in three sections.** Events (with prep lines), Tasks, two suggestion cards.

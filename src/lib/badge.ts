@@ -1,17 +1,23 @@
 import type { AirheadDb } from './db/db';
 
-/**
- * The app badge (Task 15.5): overdue tasks plus open questions. The Badging API
- * works only in an installed web app (and on iOS only once notifications are
- * allowed); elsewhere this does nothing.
- */
-export async function badgeCount(db: AirheadDb, now = new Date()): Promise<number> {
+/** Open tasks past their due time. */
+export async function overdueCount(db: AirheadDb, now = new Date()): Promise<number> {
   const iso = now.toISOString();
-  const overdue = await db.items
+  return db.items
     .where('[type+status]')
     .equals(['task', 'open'])
     .filter((t) => !t.deleted_at && !!t.due_at && t.due_at < iso)
     .count();
+}
+
+/**
+ * The app badge (Task 15.5): overdue tasks plus open questions. The Badging API
+ * works only in an installed web app (and on iOS only once notifications are
+ * allowed); elsewhere this does nothing. The app itself now badges with
+ * overdue tasks plus the Today suggestion count (useAppBadge, Task 20.2).
+ */
+export async function badgeCount(db: AirheadDb, now = new Date()): Promise<number> {
+  const overdue = await overdueCount(db, now);
   const questions = await db.follow_ups
     .where('status')
     .equals('open')

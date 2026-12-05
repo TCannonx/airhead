@@ -1,4 +1,7 @@
+import { Link } from 'react-router';
+import { useLayout } from '../../app/layout';
 import { Page } from '../../app/Page';
+import { buttonClasses } from '../../ui/buttonClasses';
 import { GroupedList, Section } from '../../ui/GroupedList';
 import { ListRow } from '../../ui/ListRow';
 import LeaveCounter from '../leave/LeaveCounter';
@@ -14,8 +17,19 @@ import { useToday } from './useToday';
 /** Today (Task 5.7): brief, events, Top 3 with slots, Also today, suggestion cards. */
 export default function TodayPage() {
   const view = useToday();
+  const layout = useLayout();
   return (
-    <Page title="Today">
+    <Page
+      title="Today"
+      actions={
+        // Until the Events section links to it (Task 20.5), the phone opens Calendar here.
+        layout === 'phone' ? (
+          <Link to="/calendar" className={buttonClasses('plain', 'md')}>
+            Calendar
+          </Link>
+        ) : undefined
+      }
+    >
       <LocationPicker />
       {view && (
         <>

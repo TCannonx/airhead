@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(shell): four tabs (Capture, Today, Library, Ask), Settings gear in the header, Today badge counts suggestions and unfiled captures, `/inbox` redirects to `/suggestions` (Task 20.2)
 - feat(labs): six Labs toggles (off by default) gate Insights, Pages, the weekly review page, Scout, Memory check-up and Planner costs, and pause the Scout and weekly review jobs (Task 20.1)
 - fix(stage1): final-review fixes: AI failures make scheduled jobs fail and retry, a dead last attempt ends failed, per-call AI timeouts within the wall clock, nudge stats, Scout and re-planning under the one-AI-job-per-tick guard, keep-alive calls a `keepalive` RPC anon may run, the status row warns when background jobs stop, and e2e sync tests skip only docs-only PRs (migration 0063)
 - release: Stage 1 (fix what's broken) on dev: test matrix rows, manual checklist section and BLOCKERS entry (Task 19.9)

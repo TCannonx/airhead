@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
-import { useInboxCount } from '../features/inbox/useInboxCount';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useSuggestionCount } from '../features/suggestions/useSuggestionCount';
 import { SyncIndicator } from '../features/sync/SyncIndicator';
 import TodayGlance from '../features/today/TodayGlance';
 import LocationPicker from '../features/work/LocationPicker';
@@ -26,7 +26,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** Badge for a nav item (only the Inbox has one). */
+/** Badge for a nav item (only Today has one: suggestions and unfiled captures). */
 function NavBadge({
   item,
   count,
@@ -36,7 +36,7 @@ function NavBadge({
   count: number;
   className?: string;
 }) {
-  return item.to === '/inbox' ? <Badge count={count} className={className} /> : null;
+  return item.to === '/today' ? <Badge count={count} className={className} /> : null;
 }
 
 function SidebarLink({ item, count = 0 }: { item: NavItem; count?: number }) {
@@ -60,7 +60,7 @@ function SidebarLink({ item, count = 0 }: { item: NavItem; count?: number }) {
   );
 }
 
-function Sidebar({ inbox }: { inbox: number }) {
+function Sidebar({ suggestions }: { suggestions: number }) {
   return (
     <div className="flex w-60 shrink-0 flex-col gap-4 border-r border-border/70 bg-surface p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pl-[max(0.75rem,env(safe-area-inset-left))]">
       <Brand />
@@ -68,7 +68,7 @@ function Sidebar({ inbox }: { inbox: number }) {
       <nav aria-label="Sidebar" className="flex flex-1 flex-col gap-0.5">
         {TABS.map((item) => (
           <div key={item.to} className="contents">
-            <SidebarLink item={item} count={inbox} />
+            <SidebarLink item={item} count={suggestions} />
             {item.to === '/today' && <SidebarLink item={CALENDAR} />}
           </div>
         ))}
@@ -97,11 +97,11 @@ function HeaderLink({ item }: { item: NavItem }) {
   );
 }
 
-function TabBar({ inbox }: { inbox: number }) {
+function TabBar({ suggestions }: { suggestions: number }) {
   return (
     <nav
       aria-label="Tabs"
-      className="grid grid-cols-5 border-t border-border/70 bg-surface/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-xl"
+      className="grid grid-cols-4 border-t border-border/70 bg-surface/90 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-xl"
     >
       {TABS.map((item) => (
         <NavLink
@@ -116,7 +116,7 @@ function TabBar({ inbox }: { inbox: number }) {
         >
           <span className="relative">
             <Icon name={item.icon} />
-            <NavBadge item={item} count={inbox} className="absolute -top-1 left-4" />
+            <NavBadge item={item} count={suggestions} className="absolute -top-1 left-4" />
           </span>
           {item.label}
         </NavLink>
@@ -125,7 +125,17 @@ function TabBar({ inbox }: { inbox: number }) {
   );
 }
 
-function PhoneLayout({ compactTitle, inbox }: { compactTitle: string | null; inbox: number }) {
+/** The Settings gear sits in the header of Capture, Today and Library. */
+const GEAR_PAGES = new Set(['capture', 'today', 'library']);
+
+function PhoneLayout({
+  compactTitle,
+  suggestions,
+}: {
+  compactTitle: string | null;
+  suggestions: number;
+}) {
+  const showGear = GEAR_PAGES.has(useLocation().pathname.split('/')[1] ?? '');
   return (
     <div className="flex h-dvh flex-col">
       <header
@@ -148,21 +158,20 @@ function PhoneLayout({ compactTitle, inbox }: { compactTitle: string | null; inb
           </div>
         )}
         <SyncIndicator className="mr-1" />
-        <HeaderLink item={CALENDAR} />
-        <HeaderLink item={SETTINGS} />
+        {showGear && <HeaderLink item={SETTINGS} />}
       </header>
       <main className="flex-1 overflow-y-auto px-gutter pt-2 pb-8">
         <Outlet />
       </main>
-      <TabBar inbox={inbox} />
+      <TabBar suggestions={suggestions} />
     </div>
   );
 }
 
-function TabletLayout({ inbox }: { inbox: number }) {
+function TabletLayout({ suggestions }: { suggestions: number }) {
   return (
     <div className="flex h-dvh">
-      <Sidebar inbox={inbox} />
+      <Sidebar suggestions={suggestions} />
       <main className="flex-1 overflow-y-auto px-6 py-6 pr-[max(1.5rem,env(safe-area-inset-right))]">
         <Outlet />
       </main>
@@ -170,10 +179,10 @@ function TabletLayout({ inbox }: { inbox: number }) {
   );
 }
 
-function DesktopLayout({ inbox }: { inbox: number }) {
+function DesktopLayout({ suggestions }: { suggestions: number }) {
   return (
     <div className="flex h-dvh">
-      <Sidebar inbox={inbox} />
+      <Sidebar suggestions={suggestions} />
       <main className="flex-1 overflow-y-auto px-gutter-wide py-6">
         <Outlet />
       </main>
@@ -201,7 +210,7 @@ const isTyping = (el: Element | null) =>
 export default function AppLayout() {
   const layout = useLayout();
   const navigate = useNavigate();
-  const inbox = useInboxCount();
+  const suggestions = useSuggestionCount();
   useAppBadge();
   // Set by PageHeader once the large title scrolls away (phone top bar shows it).
   const [compactTitle, setCompactTitle] = useState<string | null>(null);
@@ -221,9 +230,11 @@ export default function AppLayout() {
   return (
     <CompactTitleContext value={setCompactTitle}>
       <div className="bg-canvas text-fg">
-        {layout === 'phone' && <PhoneLayout compactTitle={compactTitle} inbox={inbox} />}
-        {layout === 'tablet' && <TabletLayout inbox={inbox} />}
-        {layout === 'desktop' && <DesktopLayout inbox={inbox} />}
+        {layout === 'phone' && (
+          <PhoneLayout compactTitle={compactTitle} suggestions={suggestions} />
+        )}
+        {layout === 'tablet' && <TabletLayout suggestions={suggestions} />}
+        {layout === 'desktop' && <DesktopLayout suggestions={suggestions} />}
       </div>
     </CompactTitleContext>
   );

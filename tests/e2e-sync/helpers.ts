@@ -23,3 +23,15 @@ export async function capture(page: Page, text: string): Promise<void> {
   await box.press('Enter');
   await expect(page.getByRole('list', { name: 'Recent captures' }).getByText(text)).toBeVisible();
 }
+
+/**
+ * Opens the Suggestions page (Task 20.2) without reloading, so a stalled
+ * network or a running sync is left alone. There is no Inbox tab any more.
+ */
+export async function openSuggestions(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/suggestions');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
+}

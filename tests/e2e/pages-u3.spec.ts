@@ -23,6 +23,12 @@ for (const [name, size] of SIZES) {
   test.describe(`11.U3 pages (${name})`, () => {
     test.use(size);
 
+    test('the Ask tab renders its box', async ({ page }) => {
+      await open(page, '/ask', 'Ask');
+      await axe(page);
+      if (name === 'phone') await touchTargets(page);
+    });
+
     test('Library filters, searches and opens an item to edit', async ({ page }) => {
       await captureAs(page, 'Garden shed', 'Idea');
       await open(page, '/library', 'Library');
@@ -121,7 +127,7 @@ for (const [name, size] of SIZES) {
       if (name === 'phone') await touchTargets(page, '[role="toolbar"]');
     });
 
-    test('the Workshop page opens from the Inbox', async ({ page }) => {
+    test('the Workshop page opens from Suggestions', async ({ page }) => {
       await capture(page, 'A reading nook');
       await page
         .getByRole('list', { name: 'Recent captures' })
@@ -131,7 +137,7 @@ for (const [name, size] of SIZES) {
       await expect(page.getByRole('list', { name: 'Recent captures' })).toContainText(
         'Sent to Workshop',
       );
-      await page.goto('/inbox');
+      await page.goto('/suggestions');
       await page
         .getByRole('list', { name: 'To flesh out' })
         .getByRole('link', { name: /reading nook/i })

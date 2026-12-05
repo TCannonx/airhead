@@ -40,7 +40,7 @@ describe('Inbox', () => {
     const d = db();
     await createCapture(d, U, { text: 'ring the plumber' });
     d.close();
-    renderAt('/inbox');
+    renderAt('/suggestions');
 
     const unsorted = await screen.findByRole('list', { name: 'Unsorted' });
     const card = await within(unsorted).findByText('ring the plumber');
@@ -56,7 +56,7 @@ describe('Inbox', () => {
   });
 
   it('has a "To flesh out" section', async () => {
-    renderAt('/inbox');
+    renderAt('/suggestions');
     expect(await screen.findByRole('heading', { name: 'To flesh out' })).toBeVisible();
   });
 });

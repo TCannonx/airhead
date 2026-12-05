@@ -70,9 +70,9 @@ for (const [name, size] of [
       if (name === 'phone') await touchTargets(page);
     });
 
-    test('Inbox sorts a capture by hand and shows the empty state', async ({ page }) => {
+    test('Suggestions page sorts a capture by hand and shows the empty state', async ({ page }) => {
       await capture(page, 'Buy stamps');
-      await open(page, '/inbox', 'Inbox');
+      await open(page, '/suggestions', 'Suggestions');
       const unsorted = page.getByRole('list', { name: 'Unsorted' });
       await expect(unsorted).toContainText('Buy stamps');
       await axe(page);
@@ -83,7 +83,7 @@ for (const [name, size] of [
 
     test('Today shows the Top 3 and ticks a task done', async ({ page }) => {
       await capture(page, 'Post the parcel');
-      await page.goto('/inbox');
+      await page.goto('/suggestions');
       await page
         .getByRole('list', { name: 'Unsorted' })
         .getByRole('button', { name: 'Sort as Task' })
@@ -127,7 +127,7 @@ test.describe('11.U2 pages in dark mode', () => {
     await capture(page, 'Dark mode check');
     for (const [path, title, list] of [
       ['/capture', 'Capture', 'Recent captures'],
-      ['/inbox', 'Inbox', 'Unsorted'],
+      ['/suggestions', 'Suggestions', 'Unsorted'],
     ] as const) {
       await open(page, path, title);
       expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(

@@ -6,6 +6,12 @@ import { GroupedList, Section } from '../../ui/GroupedList';
 import { ListRow } from '../../ui/ListRow';
 import { Toggle } from '../../ui/Toggle';
 
+/** Insights has no tab any more: it opens from here once its Lab is on. */
+function OpenInsights() {
+  const on = useLab('insights');
+  return on ? <ListRow icon="insights" title="Open Insights" to="/insights" /> : null;
+}
+
 function LabRow({ lab }: { lab: LabKey }) {
   const db = useDb();
   const userId = useAuth().user?.id ?? '';
@@ -40,6 +46,7 @@ export default function LabsPage() {
         }
       >
         <GroupedList label="Lab list">
+          <OpenInsights />
           {LAB_KEYS.map((k) => (
             <LabRow key={k} lab={k} />
           ))}

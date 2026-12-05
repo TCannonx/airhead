@@ -65,14 +65,14 @@ export default function WorkshopPage() {
   const { item, drafts } = data;
   if (!item || item.deleted_at)
     return (
-      <Page title="Not found" back={{ to: '/inbox', label: 'Inbox' }}>
+      <Page title="Not found" back={{ to: '/suggestions', label: 'Suggestions' }}>
         <EmptyState
           icon="inbox"
           title="Nothing here"
           message="This idea doesn’t exist or is in the Trash."
           action={
-            <Link to="/inbox" className={buttonClasses('secondary', 'md')}>
-              Back to the Inbox
+            <Link to="/suggestions" className={buttonClasses('secondary', 'md')}>
+              Back to Suggestions
             </Link>
           }
         />
@@ -100,7 +100,7 @@ export default function WorkshopPage() {
   };
 
   return (
-    <Page title={item.title || 'Workshop'} back={{ to: '/inbox', label: 'Inbox' }}>
+    <Page title={item.title || 'Workshop'} back={{ to: '/suggestions', label: 'Suggestions' }}>
       <Link to={`/library/item/${item.id}`} className={buttonClasses('plain', 'sm', '-ml-3 mb-3')}>
         Open the original
       </Link>

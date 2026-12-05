@@ -20,7 +20,9 @@ function renderInbox() {
     <AuthProvider services={localServices()}>
       <DataProvider userId={U}>
         <AppLockProvider>
-          <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/inbox'] })} />
+          <RouterProvider
+            router={createMemoryRouter(routes, { initialEntries: ['/suggestions'] })}
+          />
         </AppLockProvider>
       </DataProvider>
     </AuthProvider>,
@@ -132,7 +134,7 @@ describe('Inbox → Needs a tap', () => {
     await save(d, 'items', newItem(U, { type: 'event', title: 'Call Mark', status: 'suggested' }));
     d.close();
     renderInbox();
-    await screen.findByRole('heading', { level: 1, name: 'Inbox' });
+    await screen.findByRole('heading', { level: 1, name: 'Suggestions' });
     expect(screen.queryByRole('list', { name: 'Needs a tap' })).not.toBeInTheDocument();
   });
 });
