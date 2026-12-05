@@ -705,9 +705,18 @@ Plan: `docs/superpowers/plans/2026-12-05-stage-1-fix-whats-broken.md`.
 - [x] **19.8 Run the slow sync tests only when they can matter.**
 - [x] **19.9 Stage 1 release.**
 
-### Phase 20: New shell (stage 2) — plan to be written
+### Phase 20: New shell (stage 2)
 
-Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Suggestions screen, grouped Settings with Labs (spec 5.1–5.4, 5.8, 10).
+Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Suggestions screen, grouped Settings with Labs (spec 5.1–5.4, 5.8, 10). Plan: `docs/superpowers/plans/2026-12-05-stage-2-new-shell.md`.
+
+- [ ] **20.1 Labs.** Six Lab toggles (default off) gate hidden routes and the Scout and weekly review jobs.
+- [ ] **20.2 Four tabs, header gear, Ask tab.** Capture · Today · Library · Ask; `/inbox` redirects to `/suggestions`.
+- [ ] **20.3 Capture is only capture.** Box, five buttons, "Saved. Airhead will file it · View"; the receipt moves to the item page.
+- [ ] **20.4 One suggestion list and the Suggestions screen.** Questions, suggested and approve cards; Done by Airhead with Undo.
+- [ ] **20.5 Today in three sections.** Events (with prep lines), Tasks, two suggestion cards.
+- [ ] **20.6 Inbox goes; Library gets Unfiled.** Sort now and To flesh out move to Library.
+- [ ] **20.7 Settings in three groups.** Sub-pages, search, every row shows its value; AI budget under Airhead and AI.
+- [ ] **20.8 Stage 2 release.** Test matrix, checklist, BLOCKERS, UI.md.
 
 ### Phase 21: Second-brain data (stage 3) — plan to be written
 
