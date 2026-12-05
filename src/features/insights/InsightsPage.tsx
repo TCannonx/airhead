@@ -10,6 +10,7 @@ import PlanCosts from './PlanCosts';
 import SuccessMeasures from './SuccessMeasures';
 import WeeklyReview from './WeeklyReview';
 import Patterns from './Patterns';
+import { useLab } from '../../lib/labs';
 import ScoutCards from '../today/ScoutCards';
 
 /** A titled Insights block, named for screen readers by its title. */
@@ -30,12 +31,18 @@ function Block({
 }
 
 export default function InsightsPage() {
+  const planCosts = useLab('plan_costs');
+  const checkup = useLab('checkup');
+  const review = useLab('weekly_review');
+  const scout = useLab('scout');
   return (
     <Page title="Insights">
-      <Block title="This week">
-        <WeeklyReview />
-      </Block>
-      <ScoutCards />
+      {review && (
+        <Block title="This week">
+          <WeeklyReview />
+        </Block>
+      )}
+      {scout && <ScoutCards />}
       <Block title="Patterns">
         <Patterns />
       </Block>
@@ -48,12 +55,16 @@ export default function InsightsPage() {
       <Block title="AI usage">
         <AiUsage />
       </Block>
-      <Block title="Planner costs">
-        <PlanCosts />
-      </Block>
-      <Block title="Memory check-up">
-        <CheckupPanel auto />
-      </Block>
+      {planCosts && (
+        <Block title="Planner costs">
+          <PlanCosts />
+        </Block>
+      )}
+      {checkup && (
+        <Block title="Memory check-up">
+          <CheckupPanel auto />
+        </Block>
+      )}
       <Block title="Where I worked">
         <LocationInsights />
       </Block>

@@ -8,6 +8,8 @@ import { AuthProvider } from '../../lib/auth/AuthProvider';
 import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import type { MemoryService, Services } from '../../lib/auth/types';
 import { DataProvider } from '../../lib/db/DataProvider';
+import { updateSettingsData } from '../../lib/db/settings';
+import { ALL_LABS_ON } from '../../test/labs';
 import { openUserDb } from '../../lib/db/db';
 import { baseRecord, save } from '../../lib/db/repository';
 import { AppLockProvider } from '../applock/AppLockProvider';
@@ -43,6 +45,8 @@ let ids: { stale: string; a: string; b: string };
 beforeEach(async () => {
   localStorage.clear();
   await db().delete();
+  // Labs default off; these tests need the gated pages.
+  await updateSettingsData(db(), U, { labs: ALL_LABS_ON });
   const d = db();
   const stale = await save(d, 'memory_facts', fact('Liked salsa classes', old));
   const a = await save(d, 'memory_facts', fact('Trains on Tuesdays at 7pm'));

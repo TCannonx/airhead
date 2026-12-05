@@ -291,6 +291,10 @@ export const AI_JOBS = [
   'plan_morning',
 ] as const;
 
+/** A Lab (Task 20.1) is on only when settings.data.labs[key] is exactly true. */
+const labOn = (settings: Record<string, unknown>, key: string): boolean =>
+  (settings.labs as Record<string, unknown> | undefined)?.[key] === true;
+
 export async function runTick(
   now: Date,
   store: TickStore,
@@ -377,6 +381,7 @@ export async function runTick(
     }
     if (
       extras.review &&
+      labOn(u.settings, 'weekly_review') &&
       notif.types.weekly_review &&
       weekdayOf(local.date) === notif.review_day &&
       (await job('weekly_review', notif.review_time))
@@ -386,6 +391,7 @@ export async function runTick(
     }
     if (
       extras.scout &&
+      labOn(u.settings, 'scout') &&
       notif.types.weekly_review &&
       weekdayOf(local.date) === notif.review_day &&
       (u.settings.scout as { enabled?: unknown } | undefined)?.enabled !== false &&

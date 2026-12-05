@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { labsOn } from './pageChecks.ts';
 
 // Task 11.U1: the app shell. Phone: bottom tab bar (plus Calendar and Settings
 // in the top bar). iPad and desktop: sidebar. Dark mode reaches the shell.
@@ -9,6 +10,7 @@ test.describe('phone (390 x 844)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   test('the tab bar navigates between the five tabs', async ({ page }) => {
+    await labsOn(page, 'Insights and AI costs');
     await page.goto('/');
     const tabs = page.getByRole('navigation', { name: 'Tabs' });
     await expect(tabs).toBeVisible();
@@ -48,6 +50,7 @@ test.describe('desktop (1440 x 900)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('the sidebar navigates, in the same order, with Settings last', async ({ page }) => {
+    await labsOn(page, 'Insights and AI costs');
     await page.goto('/');
     const sidebar = page.getByRole('navigation', { name: 'Sidebar' });
     await expect(sidebar).toBeVisible();
@@ -67,6 +70,12 @@ test.describe('desktop (1440 x 900)', () => {
       await expect(sidebar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
     }
   });
+});
+
+test('a Lab that is off sends /insights to the Labs page (Task 20.1)', async ({ page }) => {
+  await page.goto('/insights');
+  await expect(page).toHaveURL(/\/settings\/labs$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Labs' })).toBeVisible();
 });
 
 test.describe('dark mode', () => {

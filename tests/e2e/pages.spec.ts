@@ -8,6 +8,8 @@ import { expect, test, type Page } from '@playwright/test';
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 
+import { labsOn } from './pageChecks.ts';
+
 test.use({ timezoneId: 'Europe/Dublin' });
 
 /** Opens a page and checks the basics every page must meet. */
@@ -108,6 +110,7 @@ for (const [name, size] of [
     });
 
     test('Evening review shows its empty state and goes back to Today', async ({ page }) => {
+      await labsOn(page, 'Weekly review');
       await open(page, '/review', 'Evening review');
       await expect(page.getByText('All done for today.')).toBeVisible();
       await axe(page);

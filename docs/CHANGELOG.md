@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(labs): six Labs toggles (off by default) gate Insights, Pages, the weekly review page, Scout, Memory check-up and Planner costs, and pause the Scout and weekly review jobs (Task 20.1)
 - fix(stage1): final-review fixes: AI failures make scheduled jobs fail and retry, a dead last attempt ends failed, per-call AI timeouts within the wall clock, nudge stats, Scout and re-planning under the one-AI-job-per-tick guard, keep-alive calls a `keepalive` RPC anon may run, the status row warns when background jobs stop, and e2e sync tests skip only docs-only PRs (migration 0063)
 - release: Stage 1 (fix what's broken) on dev: test matrix rows, manual checklist section and BLOCKERS entry (Task 19.9)
 - ci: e2e sync tests run only when a PR touches sync-related paths (steps skipped otherwise, required check still passes) and nightly on main (Task 19.8)

@@ -17,6 +17,26 @@ export async function open(page: Page, path: string, title: string) {
   await noSidewaysScroll(page, path);
 }
 
+export const ALL_LAB_NAMES = [
+  'Insights and AI costs',
+  'Scout ideas',
+  'Pages and Topics',
+  'Memory check-up',
+  'Planner costs',
+  'Weekly review',
+];
+
+/** Turns Labs on through the Labs page toggles, the way a person would. Names are the Lab labels. */
+export async function labsOn(page: Page, ...names: string[]) {
+  await page.goto('/settings/labs');
+  await expect(page.getByRole('heading', { level: 1, name: 'Labs' })).toBeVisible();
+  for (const name of names) {
+    const toggle = page.getByRole('switch', { name, exact: true });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  }
+}
+
 export async function noSidewaysScroll(page: Page, what: string) {
   const sideways = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,

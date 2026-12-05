@@ -3,7 +3,9 @@ import {
   axe,
   capture,
   captureAs,
+  ALL_LAB_NAMES,
   darkSurfaces,
+  labsOn,
   open,
   PHONE,
   SIZES,
@@ -83,6 +85,7 @@ for (const [name, size] of SIZES) {
     });
 
     test('Insights renders its sections', async ({ page }) => {
+      await labsOn(page, ...ALL_LAB_NAMES);
       await open(page, '/insights', 'Insights');
       await expect(page.getByRole('region', { name: 'Success measures' })).toBeVisible();
       await expect(page.getByRole('region', { name: 'AI usage' })).toBeVisible();
@@ -167,6 +170,7 @@ test.describe('11.U3 pages in dark mode', () => {
     await open(page, '/library', 'Library');
     await darkSurfaces(page, '[aria-label="Items"]');
     await axe(page);
+    await labsOn(page, ...ALL_LAB_NAMES);
     await open(page, '/insights', 'Insights');
     await darkSurfaces(page, 'main .rounded-card');
     await axe(page);
