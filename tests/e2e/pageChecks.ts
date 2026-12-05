@@ -73,12 +73,12 @@ export async function touchTargets(page: Page, scope = 'main') {
   expect(small, 'buttons under 44 px').toEqual([]);
 }
 
-/** Saves a capture from the Capture page and waits for it in Recent. */
+/** Saves a capture from the Capture page and waits for the Saved toast. */
 export async function capture(page: Page, text: string) {
   await page.goto('/capture');
   await page.getByLabel('Capture', { exact: true }).fill(text);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Recent captures' })).toContainText(text);
+  await expect(page.getByText(/^Saved[.]/)).toBeVisible();
 }
 
 /** Captures a text and sorts it by hand as the given type. */

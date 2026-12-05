@@ -1,77 +1,46 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { Page } from '../../app/Page';
 import { useAuth } from '../../lib/auth/context';
-import {
-  captureChip,
-  createCapture,
-  isUrl,
-  withWorkshop,
-  type CaptureInput,
-} from '../../lib/db/captures';
+import { dictationSupported, startDictation } from '../../lib/capture/dictation';
+import { createCapture, isUrl, type CaptureInput } from '../../lib/db/captures';
 import { useDb } from '../../lib/db/context';
 import { eventLabel, undoInstantEvent } from '../../lib/db/events';
-import { sendCaptureToWorkshop } from '../../lib/db/workshop';
-import type { AiAction, Capture, Item } from '../../lib/schemas/records';
+import { createNote } from '../../lib/db/notes';
 import { TOAST_MS } from './toast';
 import { Toast } from '../../ui/Toast';
 import { Button } from '../../ui/Button';
-import { buttonClasses } from '../../ui/buttonClasses';
 import { Chip } from '../../ui/Chip';
-import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 import { TextArea } from '../../ui/TextArea';
 import { compressImage } from '../../lib/files/image';
-import NewNoteButtons from '../notes/NewNoteButtons';
-import { Receipt } from './Receipt';
 
 const isTouch = () =>
   typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
 
-function chipFor(c: Capture, items: Item[], actions: AiAction[]): string {
-  // What sorting did (e.g. tidied the instant event) comes first.
-  if (actions.some((a) => a.capture_id === c.id)) return captureChip(c, actions);
-  const event = items.find((i) => i.capture_id === c.id && i.type === 'event' && !i.deleted_at);
-  if (event?.status === 'open') return withWorkshop(c, `Event added: ${eventLabel(event)}`);
-  if (event?.status === 'suggested') return withWorkshop(c, `Suggestion: ${eventLabel(event)}`);
-  return captureChip(c, actions);
-}
-
+/** Capture is only capture (Task 20.3): one box, five buttons and a Saved toast. */
 export default function CapturePage() {
   const db = useDb();
-  const { user } = useAuth();
+  const { user, deviceId } = useAuth();
+  const navigate = useNavigate();
   const userId = user?.id ?? '';
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoName, setPhotoName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [toast, setToast] = useState<{ itemId: string; label: string } | null>(null);
-
-  const recent = useLiveQuery(
-    () =>
-      db.captures
-        .orderBy('captured_at')
-        .reverse()
-        .filter((c) => !c.deleted_at)
-        .limit(10)
-        .toArray(),
-    [db],
-  );
-  const recentIds = recent?.map((c) => c.id).join(',') ?? '';
-  const recentItems = useLiveQuery(
-    () => (recentIds ? db.items.where('capture_id').anyOf(recentIds.split(',')).toArray() : []),
-    [db, recentIds],
-  );
-
-  const recentActions = useLiveQuery(
-    () =>
-      recentIds ? db.ai_actions.where('capture_id').anyOf(recentIds.split(',')).toArray() : [],
-    [db, recentIds],
-  );
+  const stopRef = useRef<(() => void) | null>(null);
+  const [toast, setToast] = useState<{
+    captureId: string;
+    label: string;
+    undoId: string | null;
+  } | null>(null);
 
   useEffect(() => {
     boxRef.current?.focus();
+    return () => stopRef.current?.();
   }, []);
 
   const canSave = text.trim().length > 0 || photo !== null;
@@ -79,11 +48,15 @@ export default function CapturePage() {
   async function saveCapture(input: CaptureInput) {
     setError(null);
     try {
-      const { event } = await createCapture(db, userId, input);
+      const { capture, event } = await createCapture(db, userId, input);
       setToast(
         event?.status === 'open'
-          ? { itemId: event.id, label: `Event added: ${eventLabel(event)}` }
-          : null,
+          ? {
+              captureId: capture.id,
+              label: `Saved. Event added: ${eventLabel(event)}`,
+              undoId: event.id,
+            }
+          : { captureId: capture.id, label: 'Saved. Airhead will file it', undoId: null },
       );
     } catch {
       setError('That capture could not be saved. Try again.');
@@ -145,6 +118,46 @@ export default function CapturePage() {
     }
   }
 
+  function handwrite() {
+    // The same call "New handwritten note" makes in the Library.
+    void createNote(db, userId, deviceId ?? '', { type: 'note', kind: 'ink', title: '' }).then(
+      ({ item }) => navigate(`/notes/${item.id}`),
+    );
+  }
+
+  function dictate() {
+    if (listening) {
+      stopRef.current?.();
+      return;
+    }
+    if (!dictationSupported()) {
+      setHint('Use the microphone on your keyboard to dictate.');
+      boxRef.current?.focus();
+      return;
+    }
+    setHint(null);
+    setListening(true);
+    stopRef.current = startDictation(
+      (t) => setText((cur) => (cur ? `${cur} ${t}` : t)),
+      () => {
+        stopRef.current = null;
+        setListening(false);
+      },
+    );
+  }
+
+  async function viewSaved(captureId: string) {
+    // Resolved at click time: the first live item sorted from this capture.
+    const item = await db.items
+      .where('capture_id')
+      .equals(captureId)
+      .filter((i) => !i.deleted_at)
+      .first();
+    // Temporary (Task 20.3): until Task 20.6 moves Unfiled into Library, unsorted
+    // captures are listed on /suggestions. 20.6 changes this to /library.
+    void navigate(item ? `/library/item/${item.id}` : '/suggestions');
+  }
+
   return (
     <Page title="Capture">
       <div className="space-y-3">
@@ -152,7 +165,7 @@ export default function CapturePage() {
           ref={boxRef}
           label="Capture"
           hideLabel
-          placeholder="Anything on your mind?"
+          placeholder="Dump it here. A thought, a note, a link, a door code…"
           rows={4}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -160,27 +173,31 @@ export default function CapturePage() {
           className="[&_textarea]:rounded-card [&_textarea]:p-4 [&_textarea]:shadow-xs"
         />
         <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={handwrite}>Handwrite</Button>
+          <Button aria-pressed={listening} onClick={dictate}>
+            Dictate
+          </Button>
+          <Button onClick={() => fileRef.current?.click()}>Photo</Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            aria-label="Attach photo"
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => void onPhoto(e.target.files?.[0])}
+          />
+          <Button onClick={() => void pasteLink()}>Paste link</Button>
           <Button variant="primary" disabled={!canSave} onClick={() => void submit()}>
             Save
           </Button>
-          <Button onClick={() => void pasteLink()}>Paste link</Button>
-          <label className={buttonClasses('secondary', 'md', 'cursor-pointer')}>
-            {photoName ? 'Change photo' : 'Add photo'}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              aria-label="Attach photo"
-              className="sr-only"
-              onChange={(e) => void onPhoto(e.target.files?.[0])}
-            />
-          </label>
-          {photoName && (
-            <Chip className="max-w-full">
-              <span className="truncate">📷 {photoName}</span>
-            </Chip>
-          )}
         </div>
+        {photoName && (
+          <Chip className="max-w-full">
+            <span className="truncate">📷 {photoName}</span>
+          </Chip>
+        )}
+        {hint && <p className="text-footnote text-fg-muted">{hint}</p>}
         {error && (
           <p role="alert" className="text-footnote text-danger">
             {error}
@@ -188,50 +205,19 @@ export default function CapturePage() {
         )}
       </div>
 
-      {recent && recent.length > 0 && (
-        <Section title="Recent" className="mt-8">
-          <GroupedList label="Recent captures">
-            {recent.map((c) => (
-              <GroupedListItem key={c.id} className="py-2.5">
-                <p className="text-body break-words">
-                  {c.kind === 'image' && <span aria-hidden="true">📷 </span>}
-                  {c.text ?? c.url}
-                </p>
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
-                  <Chip>{chipFor(c, recentItems ?? [], recentActions ?? [])}</Chip>
-                  {typeof c.payload.workshop_item_id !== 'string' && (
-                    <Button
-                      variant="plain"
-                      size="sm"
-                      className="-mr-3"
-                      onClick={() => void sendCaptureToWorkshop(db, userId, c.id)}
-                    >
-                      Send to Workshop
-                    </Button>
-                  )}
-                </div>
-                <Receipt capture={c} />
-              </GroupedListItem>
-            ))}
-          </GroupedList>
-        </Section>
-      )}
-
       {toast && (
         <Toast
-          key={toast.itemId}
+          key={toast.captureId}
           message={toast.label}
           duration={TOAST_MS}
           onDismiss={() => setToast(null)}
-          action={{
-            label: 'Undo',
-            onClick: () => void undoInstantEvent(db, toast.itemId),
-          }}
+          action={
+            toast.undoId
+              ? { label: 'Undo', onClick: () => void undoInstantEvent(db, toast.undoId ?? '') }
+              : { label: 'View', onClick: () => void viewSaved(toast.captureId) }
+          }
         />
       )}
-      <Section title="Notes" className="mt-8">
-        <NewNoteButtons />
-      </Section>
     </Page>
   );
 }

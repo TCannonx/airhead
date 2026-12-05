@@ -31,8 +31,9 @@ test('a stalled request does not stop sync; the capture still reaches the other 
   await box.fill('Captured during a stall');
   await box.press('Enter');
 
+  await openSuggestions(b);
   await expect(
-    b.getByRole('list', { name: 'Recent captures' }).getByText('Captured during a stall'),
+    b.getByRole('list', { name: 'Unsorted' }).getByText('Captured during a stall'),
   ).toBeVisible({ timeout: 120_000 });
   expect(stalled).toBe(true);
 });
@@ -76,7 +77,8 @@ test('Sync now in Settings kicks a stuck sync straight away', async ({ browser }
   release = true;
   await a.getByRole('link', { name: 'Settings' }).first().click();
   await a.getByRole('button', { name: 'Sync now' }).click();
+  await openSuggestions(b);
   await expect(
-    b.getByRole('list', { name: 'Recent captures' }).getByText('Kicked through by Sync now'),
+    b.getByRole('list', { name: 'Unsorted' }).getByText('Kicked through by Sync now'),
   ).toBeVisible({ timeout: 15_000 });
 });

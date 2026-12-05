@@ -41,21 +41,26 @@ afterEach(() => {
 });
 
 describe('instant events on the Capture tab', () => {
-  it('a clear date adds an event at once, with an Undo toast and an event chip', async () => {
+  it('a clear date adds an event at once, with an Undo toast', async () => {
     renderAt('/capture');
     await userEvent.type(await screen.findByLabelText('Capture'), 'dentist tomorrow 3pm{Enter}');
 
     const toast = await screen.findByRole('status');
-    expect(toast).toHaveTextContent(/Event added: \w{3} 15:00/);
-    const recent = await screen.findByRole('list', { name: 'Recent captures' });
-    expect(await within(recent).findByText(/Event added: \w{3} 15:00/)).toBeVisible();
+    expect(toast).toHaveTextContent(/Saved\. Event added: \w{3} 15:00/);
     const [event] = await db().items.where('type').equals('event').toArray();
     expect(event).toMatchObject({ status: 'open', title: 'Dentist', calendar: 'personal' });
 
     await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect((await db().items.get(event?.id ?? ''))?.deleted_at).not.toBeNull();
-    expect(await within(recent).findByText('Sorting soon')).toBeVisible();
+  });
+
+  it('instant event toast keeps Undo', async () => {
+    renderAt('/capture');
+    await userEvent.type(await screen.findByLabelText('Capture'), 'dentist tomorrow at 3pm{Enter}');
+    const toast = await screen.findByRole('status');
+    expect(toast).toHaveTextContent('Saved. Event added:');
+    expect(within(toast).getByRole('button', { name: 'Undo' })).toBeVisible();
   });
 
   it('the Undo toast disappears by itself (after TOAST_MS)', async () => {
@@ -68,20 +73,21 @@ describe('instant events on the Capture tab', () => {
     });
   });
 
-  it('TOAST_MS is 8 seconds', async () => {
+  it('TOAST_MS is 4 seconds', async () => {
     const real = await vi.importActual<typeof import('./toast')>('./toast');
-    expect(real.TOAST_MS).toBe(8_000);
+    expect(real.TOAST_MS).toBe(4_000);
   });
 
-  it('a fuzzy date makes a suggestion card on Today instead', async () => {
+  it('a fuzzy date makes a suggestion card on Today and the plain Saved toast', async () => {
     const view = renderAt('/capture');
     await userEvent.type(
       await screen.findByLabelText('Capture'),
       'sometime next week call the bank{Enter}',
     );
-    const recent = await screen.findByRole('list', { name: 'Recent captures' });
-    expect(await within(recent).findByText(/Suggestion/)).toBeVisible();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved. Airhead will file it');
+    await waitFor(async () =>
+      expect(await db().items.where('type').equals('event').count()).toBe(1),
+    );
     view.unmount();
 
     renderAt('/today');
@@ -98,7 +104,9 @@ describe('instant events on the Capture tab', () => {
   it('a suggestion can be dismissed', async () => {
     renderAt('/capture');
     await userEvent.type(await screen.findByLabelText('Capture'), 'maybe drinks Friday 6pm{Enter}');
-    await screen.findByText(/Suggestion/);
+    await waitFor(async () =>
+      expect(await db().items.where('type').equals('event').count()).toBe(1),
+    );
     renderAt('/today');
     const cards = (await screen.findAllByRole('list', { name: 'Suggestions' }))[0];
     await userEvent.click(within(cards as HTMLElement).getByRole('button', { name: 'Dismiss' }));

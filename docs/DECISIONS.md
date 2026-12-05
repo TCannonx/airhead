@@ -1836,3 +1836,10 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **`/inbox` redirects to `/suggestions`.** `/suggestions` temporarily renders the old InboxPage content titled "Suggestions", so Unsorted and Sort now stay reachable. Tasks 20.4 and 20.6 replace it. In-app links to `/inbox` now point at `/suggestions`. No server-side notification used `/inbox`; the weekly review notification keeps `/insights`, which the Labs gate sends to Settings > Labs when Insights is off.
 - **Insights** has no tab: Settings > Labs shows an "Open Insights" row when its Lab is on.
 - **Ask** is its own page, no longer a panel at the top of Library.
+
+## 2026-12-05: Capture is only capture (Task 20.3)
+
+- **Temporary:** the Saved toast's View opens `/suggestions` when the capture has no item yet, because unsorted captures are listed there until Task 20.6 moves Unfiled into Library. Task 20.6 changes it to `/library`. When an item exists, View opens `/library/item/<id>` (the first non-deleted item with that `capture_id`, looked up at click time).
+- **Toast is 4 s.** `TOAST_MS` in `features/capture/toast.ts` is now 4 000 ms (it was 8 000, re-exported from `ui/Toast`, whose own default stays 8 s). The toast action button is now 44 px high (it was 32 px); the phone tap-target e2e check found it.
+- **Capture lists nothing.** Recent, chips, Receipt, Send to Workshop and the Notes section left Capture. Send to Workshop stays on the Unsorted cards. Receipts show on the item page under "What Airhead did". Handwrite calls `createNote`, which `NewNoteButtons` also calls; `NewNoteButtons` stays for the Library.
+- **Dictation** uses Web Speech (`lib/capture/dictation.ts`). Without it, Dictate focuses the box and points to the keyboard microphone.

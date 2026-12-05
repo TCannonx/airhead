@@ -1,2 +1,2 @@
-/** How long the "Event added · Undo" toast stays up (plan: 8 seconds). */
-export { TOAST_MS } from '../../ui/Toast';
+/** How long the "Saved" toast stays up (Task 20.3: 4 seconds). */
+export const TOAST_MS = 4_000;

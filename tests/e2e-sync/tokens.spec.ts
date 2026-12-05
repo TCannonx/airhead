@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { lit, sql, userIdFor } from './db.ts';
-import { signIn } from './helpers.ts';
+import { openSuggestions, signIn } from './helpers.ts';
 
 // Capture from anywhere (TEST-MATRIX gap 16): a token made in Settings, a
 // Shortcut-style POST to the real ingest-capture Edge Function, the capture on
@@ -46,8 +46,8 @@ test('a capture token made in Settings saves a capture through ingest-capture; o
   ).toBe('shortcut unsorted');
 
   // The device receives it (Realtime, or the next pull).
-  await a.getByRole('link', { name: 'Capture' }).first().click();
-  const recent = a.getByRole('list', { name: 'Recent captures' }).getByText(text);
+  await openSuggestions(a);
+  const recent = a.getByRole('list', { name: 'Unsorted' }).getByText(text);
   await expect(async () => {
     await a.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(recent).toBeVisible({ timeout: 5_000 });

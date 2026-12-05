@@ -41,7 +41,10 @@ export function Toast({ message, action, onDismiss, duration = TOAST_MS, classNa
       {action && (
         <button
           type="button"
-          className={cx('min-h-8 rounded-md px-2 font-semibold text-accent-soft', FOCUS_RING)}
+          className={cx(
+            'min-h-11 min-w-11 rounded-md px-2 font-semibold text-accent-soft',
+            FOCUS_RING,
+          )}
           onClick={() => {
             onDismiss();
             action.onClick();

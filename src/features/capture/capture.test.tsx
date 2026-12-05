@@ -8,6 +8,7 @@ import { AuthProvider } from '../../lib/auth/AuthProvider';
 import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
+import { newItem, save } from '../../lib/db/repository';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
 vi.mock('../../lib/files/image', async (orig) => ({
@@ -16,9 +17,12 @@ vi.mock('../../lib/files/image', async (orig) => ({
 }));
 
 function renderCapture(width = 1440) {
+  return renderAt('/capture', width);
+}
+function renderAt(path: string, width = 1440) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-  const router = createMemoryRouter(routes, { initialEntries: ['/capture'] });
-  return render(
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const view = render(
     <AuthProvider services={localServices()}>
       <DataProvider userId={LOCAL_USER_ID}>
         <AppLockProvider>
@@ -27,6 +31,7 @@ function renderCapture(width = 1440) {
       </DataProvider>
     </AuthProvider>,
   );
+  return Object.assign(view, { router });
 }
 
 const db = () => openUserDb(LOCAL_USER_ID);
@@ -39,23 +44,118 @@ afterEach(() => {
   vi.restoreAllMocks();
   // @ts-expect-error jsdom has no matchMedia; remove the test stub
   delete window.matchMedia;
+  delete (window as unknown as Record<string, unknown>).SpeechRecognition;
 });
 
 describe('Capture tab', () => {
+  it('capture shows only the box and five buttons', async () => {
+    renderCapture();
+    const box = await screen.findByLabelText('Capture');
+    expect(box).toHaveAttribute(
+      'placeholder',
+      'Dump it here. A thought, a note, a link, a door code…',
+    );
+    for (const name of ['Handwrite', 'Dictate', 'Photo', 'Paste link', 'Save'])
+      expect(screen.getByRole('button', { name })).toBeVisible();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText('Recent')).not.toBeInTheDocument();
+  });
+
+  it('save shows Saved toast with View', async () => {
+    renderCapture();
+    await userEvent.type(await screen.findByLabelText('Capture'), 'call the bank');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const toast = await screen.findByRole('status');
+    expect(toast).toHaveTextContent('Saved. Airhead will file it');
+    expect(within(toast).getByRole('button', { name: 'View' })).toBeVisible();
+  });
+
+  it('View opens the item when sorted', async () => {
+    const view = renderCapture();
+    await userEvent.type(await screen.findByLabelText('Capture'), 'call the bank');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const toast = await screen.findByRole('status');
+    const [c] = await db().captures.toArray();
+    const item = await save(
+      db(),
+      'items',
+      newItem(LOCAL_USER_ID, { type: 'task', title: 'Call the bank', capture_id: c?.id ?? null }),
+    );
+    await userEvent.click(within(toast).getByRole('button', { name: 'View' }));
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe(`/library/item/${item.id}`),
+    );
+  });
+
+  // Temporary: 20.3 sends unsorted captures to /suggestions; Task 20.6 changes this to /library.
+  it('View opens the unsorted list when not sorted yet', async () => {
+    const view = renderCapture();
+    await userEvent.type(await screen.findByLabelText('Capture'), 'call the bank');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(
+      within(await screen.findByRole('status')).getByRole('button', { name: 'View' }),
+    );
+    await waitFor(() => expect(view.router.state.location.pathname).toBe('/suggestions'));
+  });
+
+  it('Handwrite opens a new ink note', async () => {
+    const view = renderCapture();
+    await userEvent.click(await screen.findByRole('button', { name: 'Handwrite' }));
+    await waitFor(() => expect(view.router.state.location.pathname).toMatch(/^\/notes\/.+/));
+    const [n] = await db().items.toArray();
+    expect(n?.data.doc_kind).toBe('ink');
+    expect(view.router.state.location.pathname).toBe(`/notes/${n?.id}`);
+  });
+
+  it('Dictate without speech support focuses the box and shows the keyboard hint', async () => {
+    renderCapture();
+    await screen.findByLabelText('Capture');
+    await userEvent.click(screen.getByRole('button', { name: 'Photo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    expect(screen.getByText(/Use the microphone on your keyboard/)).toBeVisible();
+    expect(screen.getByLabelText('Capture')).toHaveFocus();
+  });
+
+  it('Dictate with speech support appends the recognised text with a space', async () => {
+    class Fake {
+      lang = '';
+      interimResults = true;
+      continuous = true;
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        setTimeout(() => {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ isFinal: true, 0: { transcript: 'and milk' } }],
+          });
+          this.onend?.();
+        }, 0);
+      }
+      stop() {
+        this.onend?.();
+      }
+    }
+    (window as unknown as Record<string, unknown>).SpeechRecognition = Fake;
+    renderCapture();
+    const box = await screen.findByLabelText('Capture');
+    await userEvent.type(box, 'buy eggs');
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    await waitFor(() => expect(box).toHaveValue('buy eggs and milk'));
+  });
+
   it('focuses the capture box on open', async () => {
     renderCapture();
     await waitFor(() => expect(screen.getByLabelText('Capture')).toHaveFocus());
   });
 
-  it('saves with Enter on desktop, clears the box and shows a chip', async () => {
+  it('saves with Enter on desktop and clears the box', async () => {
     renderCapture();
     const box = await screen.findByLabelText('Capture');
     await userEvent.type(box, 'ring the plumber{Enter}');
 
     await waitFor(() => expect(box).toHaveValue(''));
-    const recent = await screen.findByRole('list', { name: 'Recent captures' });
-    expect(await within(recent).findByText('ring the plumber')).toBeVisible();
-    expect(within(recent).getByText('Sorting soon')).toBeVisible();
     const saved = await db().captures.toArray();
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
@@ -108,7 +208,7 @@ describe('Capture tab', () => {
     expect(await db().captures.count()).toBe(0);
   });
 
-  it('Paste link reads the clipboard only on tap and saves a link to the reading list', async () => {
+  it('Paste link reads the clipboard only on tap and saves a link', async () => {
     const readText = vi.fn(async () => 'https://example.com/article');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText } });
     renderCapture();
@@ -117,8 +217,7 @@ describe('Capture tab', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Paste link' }));
     expect(readText).toHaveBeenCalledOnce();
-    const recent = await screen.findByRole('list', { name: 'Recent captures' });
-    expect(await within(recent).findByText('Reading list')).toBeVisible();
+    await waitFor(async () => expect(await db().captures.count()).toBe(1));
     const [c] = await db().captures.toArray();
     expect(c).toMatchObject({ kind: 'link', url: 'https://example.com/article' });
   });
@@ -139,6 +238,7 @@ describe('Capture tab', () => {
     const input = await screen.findByLabelText('Attach photo');
     await userEvent.type(screen.getByLabelText('Capture'), 'receipt');
     await userEvent.upload(input, new File(['big'], 'photo.jpg', { type: 'image/jpeg' }));
+    expect(screen.getByRole('button', { name: 'Photo' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(async () => expect(await db().captures.count()).toBe(1));

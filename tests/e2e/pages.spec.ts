@@ -52,7 +52,7 @@ async function capture(page: Page, text: string) {
   const box = page.getByLabel('Capture', { exact: true });
   await box.fill(text);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('list', { name: 'Recent captures' })).toContainText(text);
+  await expect(page.getByText(/^Saved[.]/)).toBeVisible();
 }
 
 for (const [name, size] of [
@@ -62,10 +62,10 @@ for (const [name, size] of [
   test.describe(`11.U2 pages (${name})`, () => {
     test.use(size);
 
-    test('Capture saves a note into Recent', async ({ page }) => {
+    test('Capture saves a note and shows the Saved toast', async ({ page }) => {
       await open(page, '/capture', 'Capture');
       await capture(page, 'Ring the plumber');
-      await expect(page.getByRole('button', { name: 'New note' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Handwrite' })).toBeVisible();
       await axe(page);
       if (name === 'phone') await touchTargets(page);
     });
@@ -125,10 +125,7 @@ test.describe('11.U2 pages in dark mode', () => {
 
   test('lists sit on the dark surface over a black canvas', async ({ page }) => {
     await capture(page, 'Dark mode check');
-    for (const [path, title, list] of [
-      ['/capture', 'Capture', 'Recent captures'],
-      ['/suggestions', 'Suggestions', 'Unsorted'],
-    ] as const) {
+    for (const [path, title, list] of [['/suggestions', 'Suggestions', 'Unsorted']] as const) {
       await open(page, path, title);
       expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
         'rgb(0, 0, 0)',

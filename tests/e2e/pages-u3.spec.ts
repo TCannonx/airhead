@@ -129,15 +129,11 @@ for (const [name, size] of SIZES) {
 
     test('the Workshop page opens from Suggestions', async ({ page }) => {
       await capture(page, 'A reading nook');
+      await page.goto('/suggestions');
       await page
-        .getByRole('list', { name: 'Recent captures' })
+        .getByRole('list', { name: 'Unsorted' })
         .getByRole('button', { name: 'Send to Workshop' })
         .click();
-      // Wait for the write to land before leaving the page.
-      await expect(page.getByRole('list', { name: 'Recent captures' })).toContainText(
-        'Sent to Workshop',
-      );
-      await page.goto('/suggestions');
       await page
         .getByRole('list', { name: 'To flesh out' })
         .getByRole('link', { name: /reading nook/i })

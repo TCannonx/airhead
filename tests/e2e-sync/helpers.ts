@@ -15,13 +15,13 @@ export async function signIn(
   });
 }
 
-/** Captures text on the Capture screen and waits for it in Recent captures. */
+/** Captures text on the Capture screen and waits for the Saved toast (Capture lists nothing since Task 20.3). */
 export async function capture(page: Page, text: string): Promise<void> {
   await page.getByRole('link', { name: 'Capture' }).first().click();
   const box = page.getByLabel('Capture', { exact: true });
   await box.fill(text);
   await box.press('Enter');
-  await expect(page.getByRole('list', { name: 'Recent captures' }).getByText(text)).toBeVisible();
+  await expect(page.getByText(/^Saved[.]/)).toBeVisible();
 }
 
 /**
