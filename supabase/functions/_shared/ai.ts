@@ -88,6 +88,8 @@ export async function callAI<T>(
   req: CallAIRequest<T>,
 ): Promise<CallAIResult<T>> {
   const model = (deps.models ?? MODELS)[req.tier];
+  // Small calls are sorting/extraction: low effort keeps them quick and cheap.
+  const effort = req.effort ?? (req.tier === 'small' ? 'low' : undefined);
   const base = {
     user_id: req.userId,
     task: req.task,
@@ -133,7 +135,7 @@ export async function callAI<T>(
           messages: req.messages,
           output_config: {
             format: zodOutputFormat(req.schema),
-            ...(req.effort ? { effort: req.effort } : {}),
+            ...(effort ? { effort } : {}),
           },
         },
         large ? { headers: { 'anthropic-beta': LARGE_TIER_BETA } } : undefined,
@@ -221,6 +223,8 @@ export async function callAIWithLookups<T>(
   req: CallAIRequest<T> & { lookups: Record<string, Lookup>; maxLookups?: number },
 ): Promise<CallAIWithLookupsResult<T>> {
   const model = (deps.models ?? MODELS)[req.tier];
+  // Small calls are sorting/extraction: low effort keeps them quick and cheap.
+  const effort = req.effort ?? (req.tier === 'small' ? 'low' : undefined);
   const max = req.maxLookups ?? 4;
   const base = {
     user_id: req.userId,
@@ -270,7 +274,7 @@ export async function callAIWithLookups<T>(
         ...(offerTools ? { tools } : {}),
         output_config: {
           format: zodOutputFormat(req.schema),
-          ...(req.effort ? { effort: req.effort } : {}),
+          ...(effort ? { effort } : {}),
         },
       } as never);
     } catch (error) {

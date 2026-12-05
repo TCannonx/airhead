@@ -243,6 +243,33 @@ Deno.test('large tier asks for the server-side refusal fallback; small tier does
   assertEquals(small.options[0], undefined);
 });
 
+const effortOf = (call: Record<string, unknown> | undefined) =>
+  (call?.output_config as { effort?: string } | undefined)?.effort;
+
+Deno.test('small tier defaults to low effort', async () => {
+  const c = fakeClient([{ parsed_output: GOOD }]);
+  await callAI({ client: c.client, store: fakeStore().store }, request(false));
+  assertEquals(effortOf(c.calls[0]), 'low');
+});
+
+Deno.test('explicit effort wins', async () => {
+  const c = fakeClient([{ parsed_output: GOOD }]);
+  await callAI(
+    { client: c.client, store: fakeStore().store },
+    { ...request(false), effort: 'high' as const },
+  );
+  assertEquals(effortOf(c.calls[0]), 'high');
+});
+
+Deno.test('large tier without effort sends none', async () => {
+  const c = fakeClient([{ parsed_output: GOOD }]);
+  await callAI(
+    { client: c.client, store: fakeStore().store },
+    { ...request(false), tier: 'large' as const },
+  );
+  assertEquals('effort' in ((c.calls[0]?.output_config as object) ?? {}), false);
+});
+
 // callAIWithLookups (Task 14.7): scripted rounds of tool calls, then an answer.
 type Round =
   { tools: { name: string; input: unknown }[] } | { answer: unknown } | { throw: unknown };
