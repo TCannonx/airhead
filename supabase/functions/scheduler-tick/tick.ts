@@ -286,19 +286,24 @@ export async function runTick(
     const isAi = (name: string) => (AI_JOBS as readonly string[]).includes(name);
     const job = async (name: string, at: string) => {
       if (local.hhmm < at || (isAi(name) && aiRan)) return false;
-      const claimed = await store.claimJob(u.user_id, name, local.date);
+      // A failed ledger call means not claimed; it must never stop the tick.
+      const claimed = await store.claimJob(u.user_id, name, local.date).catch(() => false);
       if (claimed && isAi(name)) aiRan = true;
       return claimed;
     };
+    // Ledger writes never throw: a lost write only means the job may be retried later.
+    const done = (name: string) =>
+      store.finishJob(u.user_id, name, local.date, true).catch(() => undefined);
     // Runs a claimed job and records the outcome; a failure is retried by a later tick.
     const runJob = async (name: string, fn: () => Promise<unknown> | undefined) => {
       try {
         await fn();
-        await store.finishJob(u.user_id, name, local.date, true);
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         await store.finishJob(u.user_id, name, local.date, false, msg).catch(() => undefined);
+        return;
       }
+      await done(name);
     };
 
     // 1. Recurring events: reminders for occurrences in the next day or so.
@@ -399,7 +404,7 @@ export async function runTick(
         });
       }
       await digestRoundUp(store, u.user_id, notif, nowIso, `digest:${local.date}:pm`, '/today');
-      await store.finishJob(u.user_id, 'evening_review', local.date, true);
+      await done('evening_review');
     }
 
     if (notif.types.checklist && (await job('checklist', notif.checklist_time))) {
@@ -423,7 +428,7 @@ export async function runTick(
           dedupe_key: `checklist:${tomorrow}`,
         });
       }
-      await store.finishJob(u.user_id, 'checklist', local.date, true);
+      await done('checklist');
     }
 
     if (notif.types.slip && (await job('slip', notif.morning_time))) {
@@ -450,7 +455,7 @@ export async function runTick(
           dedupe_key: `slip:${local.date}`,
         });
       }
-      await store.finishJob(u.user_id, 'slip', local.date, true);
+      await done('slip');
     }
 
     if (notif.types.leave_runout && (await job('leave_runout', notif.morning_time))) {
@@ -477,7 +482,7 @@ export async function runTick(
           });
         }
       }
-      await store.finishJob(u.user_id, 'leave_runout', local.date, true);
+      await done('leave_runout');
     }
 
     // 3. Send what's due.

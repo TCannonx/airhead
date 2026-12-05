@@ -811,3 +811,32 @@ Deno.test('non-AI jobs are not limited', async () => {
   });
   assertEquals(r.jobs, ['morning_brief', 'nudge_stats', 'evening_review']);
 });
+
+Deno.test('rejected ledger calls never stop the tick or later users', async () => {
+  const m = memory({
+    settings: {
+      time_zone: 'Europe/Dublin',
+      notifications: { types: { checklist: false, slip: false, leave_runout: false } },
+    },
+    nudges: [
+      { title: 'user-1 due', send_at: '2026-07-15T20:00:00.000Z' },
+      { title: 'user-2 due', send_at: '2026-07-15T20:00:00.000Z' },
+    ],
+  });
+  const store: TickStore = {
+    ...m.store,
+    users: () =>
+      Promise.resolve([
+        { user_id: U, settings: { time_zone: 'Europe/Dublin' } },
+        { user_id: 'user-2', settings: { time_zone: 'Europe/Dublin' } },
+      ]),
+    due: (u, now) => m.store.due(u, now).then((rows) => rows.filter((x) => x.title.startsWith(u))),
+    claimJob: () => Promise.reject(new Error('rpc down')),
+    finishJob: () => Promise.reject(new Error('rpc down')),
+  };
+  // Evening review (and the brief) are due; every ledger call fails.
+  await runTick(at('2026-07-15T20:30:00Z'), store, m.send, {
+    brief: () => Promise.resolve(),
+  });
+  assertEquals(m.sent.map((s) => s.title).sort(), ['user-1 due', 'user-2 due']);
+});
