@@ -9,6 +9,7 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
 import { updateSettingsData } from '../../lib/db/settings';
+import { ALL_LABS_ON } from '../../test/labs';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
 const U = LOCAL_USER_ID;
@@ -83,5 +84,32 @@ describe('Labs (Task 20.1)', () => {
     setup('/insights');
     expect(await screen.findByRole('heading', { name: 'Insights', level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Labs' })).not.toBeInTheDocument();
+  });
+
+  describe.each([
+    ['/insights', 'plan_costs', 'region', 'Planner costs'],
+    ['/insights', 'checkup', 'region', 'Memory check-up'],
+    ['/insights', 'weekly_review', 'region', 'This week'],
+    ['/settings', 'scout', 'heading', 'Scout'],
+    ['/settings', 'checkup', 'heading', 'Check-up'],
+  ] as const)('%s with the %s Lab', (path, lab, role, name) => {
+    const find = () => screen.queryByRole(role, { name });
+    it('hides it when off', async () => {
+      await updateSettingsData(db(), U, {
+        labs: { ...ALL_LABS_ON, [lab]: false },
+      });
+      setup(path);
+      // Wait for the page itself, then check the part is missing.
+      await screen.findByRole('heading', {
+        level: 1,
+        name: path === '/insights' ? 'Insights' : 'Settings',
+      });
+      expect(find()).not.toBeInTheDocument();
+    });
+    it('shows it when on', async () => {
+      await updateSettingsData(db(), U, { labs: ALL_LABS_ON });
+      setup(path);
+      await waitFor(() => expect(find()).toBeInTheDocument());
+    });
   });
 });

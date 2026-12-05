@@ -15,16 +15,6 @@ export const LAB_KEYS = [
 ] as const;
 export type LabKey = (typeof LAB_KEYS)[number];
 
-/** Every Lab on: for tests that visit a gated page. */
-export const ALL_LABS_ON: Record<LabKey, boolean> = {
-  insights: true,
-  scout: true,
-  pages: true,
-  checkup: true,
-  plan_costs: true,
-  weekly_review: true,
-};
-
 export const LAB_INFO: Record<LabKey, { label: string; about: string }> = {
   insights: {
     label: 'Insights and AI costs',

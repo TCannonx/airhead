@@ -10,7 +10,7 @@ import type { Services, UsageService } from '../../lib/auth/types';
 import type { PriceRow, UsageRow } from '../../lib/ai/usage';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { updateSettingsData } from '../../lib/db/settings';
-import { ALL_LABS_ON } from '../../lib/labs';
+import { ALL_LABS_ON } from '../../test/labs';
 import { openUserDb } from '../../lib/db/db';
 import { AppLockProvider } from '../applock/AppLockProvider';
 import PlanCosts from './PlanCosts';

@@ -32,12 +32,17 @@ function Block({
 
 export default function InsightsPage() {
   const planCosts = useLab('plan_costs');
+  const checkup = useLab('checkup');
+  const review = useLab('weekly_review');
+  const scout = useLab('scout');
   return (
     <Page title="Insights">
-      <Block title="This week">
-        <WeeklyReview />
-      </Block>
-      <ScoutCards />
+      {review && (
+        <Block title="This week">
+          <WeeklyReview />
+        </Block>
+      )}
+      {scout && <ScoutCards />}
       <Block title="Patterns">
         <Patterns />
       </Block>
@@ -55,9 +60,11 @@ export default function InsightsPage() {
           <PlanCosts />
         </Block>
       )}
-      <Block title="Memory check-up">
-        <CheckupPanel auto />
-      </Block>
+      {checkup && (
+        <Block title="Memory check-up">
+          <CheckupPanel auto />
+        </Block>
+      )}
       <Block title="Where I worked">
         <LocationInsights />
       </Block>

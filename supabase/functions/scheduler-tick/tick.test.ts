@@ -962,6 +962,15 @@ Deno.test('they run when labs.scout and labs.weekly_review are true (Task 20.1)'
   assertEquals((await runTick(t, reviewOnly.store, reviewOnly.send, extras)).jobs, []);
 });
 
+Deno.test('scout runs with weekly_review off, and the review does not (Task 20.1)', async () => {
+  const types = { evening_review: false, checklist: false, slip: false, leave_runout: false };
+  const extras = { review: () => Promise.resolve(), scout: () => Promise.resolve() };
+  const t = at('2026-07-19T18:00:00Z');
+  const m = memory({ settings: { labs: { scout: true }, notifications: { types } } });
+  assertEquals((await runTick(t, m.store, m.send, extras)).jobs, ['scout']);
+  assertEquals((await runTick(t, m.store, m.send, extras)).jobs, []);
+});
+
 Deno.test('rejected ledger calls never stop the tick or later users', async () => {
   const m = memory({
     settings: {

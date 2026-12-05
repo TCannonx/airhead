@@ -8,7 +8,7 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import type { Services } from '../../lib/auth/types';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { updateSettingsData } from '../../lib/db/settings';
-import { ALL_LABS_ON } from '../../lib/labs';
+import { ALL_LABS_ON } from '../../test/labs';
 import { openUserDb } from '../../lib/db/db';
 import { baseRecord, newCapture, newItem, save } from '../../lib/db/repository';
 import { AppLockProvider } from '../applock/AppLockProvider';

@@ -18,7 +18,8 @@ function LabRow({ lab }: { lab: LabKey }) {
           label={label}
           hint={about}
           checked={on}
-          onChange={(v) => void setLab(db, userId, lab, v)}
+          disabled={!userId}
+          onChange={(v) => userId && void setLab(db, userId, lab, v)}
         />
       }
     />
