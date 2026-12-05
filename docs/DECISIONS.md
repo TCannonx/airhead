@@ -1784,3 +1784,7 @@ Decisions and library versions, newest first.
 ## Scheduler runs jobs through the ledger (Task 19.3, 2026-12-05)
 
 - `runTick` claims via `claim_job` and reports each outcome with `finish_job`. The one-AI-job-per-tick flag (`AI_JOBS`) spans all users and is checked before claiming, so a skipped AI job is never claimed and stays due for the next tick. Non-AI jobs that run inline (evening review, checklist, slip, leave run-out) also call `finish_job(ok)` at the end of their block, otherwise they would look stale after 10 minutes and run again. A failed job's follow-up work (the digest round-up after the brief) still runs.
+
+## AI client limits (Task 19.4, 2026-12-05)
+
+- `anthropicClient` sets a 40 s timeout and one SDK retry (`AI_TIMEOUT_MS`, `AI_MAX_RETRIES`), instead of the SDK defaults of 10 minutes and 2 retries. Worst case is about 80 s per call. The scheduler runs one AI job per tick and retries failures with backoff, so failing fast is safe. `callAI` keeps its own single re-ask for invalid output. Small-tier calls default to `output_config.effort: 'low'` (Haiku 5.5 supports effort low to max); an explicit `effort` wins and the large tier sends none unless asked.
