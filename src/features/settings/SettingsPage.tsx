@@ -13,6 +13,7 @@ import CaptureTokens from './CaptureTokens';
 import LinkedCalendars from './LinkedCalendars';
 import ScoutSettingsPanel from './ScoutSettings';
 import SharingSettings from './SharingSettings';
+import SystemStatusRow from './SystemStatusRow';
 import TodaySettings from './TodaySettings';
 import PrepRules from './PrepRules';
 import WorkSettings from './WorkSettings';
@@ -51,6 +52,7 @@ export default function SettingsPage() {
 
   return (
     <Page title="Settings">
+      <SystemStatusRow />
       <Section
         title="Account"
         footer={

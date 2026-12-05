@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(settings): system status row at the top of Settings shows whether background jobs, sorting and AI are working, from a new `system_status()` function (migration 0062, Task 19.6)
 - fix(sort): sorting claims its captures so two runs never overlap (Task 19.5)
 - fix(ai): AI client waits at most 40 s with one SDK retry, and small-tier calls default to low effort (Task 19.4)
 - fix(scheduler): scheduler-tick runs jobs through the ledger so a failed job is retried, and runs at most one AI job per tick (Task 19.3)

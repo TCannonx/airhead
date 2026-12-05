@@ -4,6 +4,7 @@ import { timedFetch } from './timedFetch';
 import { webAuthnAppLock } from './applock/webauthn';
 import { localServices } from './auth/localAuth';
 import { supabaseAuth } from './auth/supabaseAuth';
+import { supabaseStatus } from './status/supabaseStatus';
 import { supabaseUsage } from './ai/supabaseUsage';
 import { supabaseCalendars } from './calendar/supabaseCalendars';
 import { supabaseImports } from './import/supabaseImports';
@@ -44,6 +45,7 @@ export function createServices(): Services {
     remote: supabaseRemote(supabase),
     sorting: supabaseSorting(supabase),
     usage: supabaseUsage(supabase),
+    systemStatus: supabaseStatus(supabase),
     memory: supabaseMemory(supabase),
     calendars: supabaseCalendars(supabase),
     imports: supabaseImports(supabase),
