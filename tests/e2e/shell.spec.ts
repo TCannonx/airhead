@@ -94,7 +94,10 @@ test.describe('phone, nothing waiting (final review I4)', () => {
     await page.goto('/today');
     await page.getByRole('link', { name: 'Nothing needs you · Done by Airhead' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Done by Airhead' })).toBeVisible();
-    await page.getByRole('main').getByRole('link', { name: /Suggestions/ }).click();
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: /Suggestions/ })
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
     await expect(
       page.getByRole('link', { name: 'Done by Airhead this week · no changes yet' }),
