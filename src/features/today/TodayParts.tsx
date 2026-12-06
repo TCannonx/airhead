@@ -10,6 +10,7 @@ import { buttonClasses } from '../../ui/buttonClasses';
 import { cx } from '../../ui/cx';
 import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 import { IconButton } from '../../ui/IconButton';
+import { ListRow } from '../../ui/ListRow';
 import StartNotesButton from '../notes/StartNotesButton';
 import { SuggestionCard } from '../suggestions/SuggestionCard';
 import { useSuggestions } from '../suggestions/useSuggestions';
@@ -282,11 +283,15 @@ export function TodayTasks({ view, compact = false }: { view: TodayView; compact
   );
 }
 
-/** Suggestions (Task 20.5): at most two cards, with "All N ›" to the full list. Hidden when empty. */
+/**
+ * Suggestions (Task 20.5): at most two cards, with "All N ›" to the full list. With no cards, a
+ * quiet row still leads to Done by Airhead, so its Undo stays reachable on the phone (Stage 2
+ * final review, I4).
+ */
 export function TodaySuggestions() {
   const list = useSuggestions();
   const [status, setStatus] = useState<{ text: string; undo?: () => Promise<void> }>({ text: '' });
-  if (!list || (list.length === 0 && !status.text)) return null;
+  if (!list) return null;
   return (
     <Section
       title="Suggestions"
@@ -301,11 +306,15 @@ export function TodaySuggestions() {
         ) : undefined
       }
     >
-      {list.length > 0 && (
+      {list.length > 0 ? (
         <GroupedList label="Suggestions">
           {list.slice(0, 2).map((s) => (
             <SuggestionCard key={s.key} s={s} onDone={(text, undo) => setStatus({ text, undo })} />
           ))}
+        </GroupedList>
+      ) : (
+        <GroupedList>
+          <ListRow title="Nothing needs you · Done by Airhead" to="/suggestions/done" />
         </GroupedList>
       )}
       <p className="mt-2 px-4 text-footnote text-fg-muted" role="status" aria-live="polite">

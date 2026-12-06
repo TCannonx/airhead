@@ -85,6 +85,25 @@ test.describe('desktop (1440 x 900)', () => {
   });
 });
 
+test.describe('phone, nothing waiting (final review I4)', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Today still leads to Done by Airhead, and Suggestions goes back to Today', async ({
+    page,
+  }) => {
+    await page.goto('/today');
+    await page.getByRole('link', { name: 'Nothing needs you · Done by Airhead' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Done by Airhead' })).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: /Suggestions/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Done by Airhead this week · no changes yet' }),
+    ).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: /Today/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  });
+});
+
 test('/inbox redirects to Suggestions (Task 20.2)', async ({ page }) => {
   await page.goto('/inbox');
   await expect(page).toHaveURL(/\/suggestions$/);

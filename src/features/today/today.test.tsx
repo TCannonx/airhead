@@ -315,10 +315,14 @@ describe('Today in three sections (Task 20.5)', () => {
     expect(screen.getByRole('link', { name: 'All 4 ›' })).toHaveAttribute('href', '/suggestions');
   });
 
-  it('Suggestions section hidden when there are none', async () => {
+  it('with no suggestions, a quiet row leads to Done by Airhead (final review I4)', async () => {
     renderAt('/today');
-    await screen.findByRole('list', { name: 'Tasks' });
-    expect(screen.queryByRole('heading', { name: 'Suggestions' })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('link', { name: 'Nothing needs you · Done by Airhead' }),
+    ).toHaveAttribute('href', '/suggestions/done');
+    expect(screen.getByRole('heading', { name: 'Suggestions' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Suggestions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^All \d/ })).not.toBeInTheDocument();
   });
 
   it('no brief, location picker, carry-over, leave counter, Scout or Evening review on Today', async () => {
