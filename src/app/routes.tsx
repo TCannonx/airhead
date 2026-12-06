@@ -29,6 +29,7 @@ import DataPage from '../features/settings/pages/DataPage';
 import NotificationsPage from '../features/settings/pages/NotificationsPage';
 import WorkLeavePage from '../features/settings/pages/WorkLeavePage';
 import AppLayout from './AppLayout';
+import { INSIGHTS_LABS } from '../lib/labs';
 import { LabRoute } from './LabRoute';
 
 export const routes: RouteObject[] = [
@@ -73,7 +74,7 @@ export const routes: RouteObject[] = [
       {
         path: 'insights',
         element: (
-          <LabRoute lab="insights">
+          <LabRoute lab={INSIGHTS_LABS}>
             <InsightsPage />
           </LabRoute>
         ),

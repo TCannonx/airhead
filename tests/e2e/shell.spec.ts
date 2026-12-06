@@ -99,6 +99,14 @@ test('Insights opens from the Labs page once its Lab is on (Task 20.2)', async (
   await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible();
 });
 
+test('Weekly review alone opens its review on Insights (final review I2)', async ({ page }) => {
+  await labsOn(page, 'Weekly review');
+  await page.getByRole('link', { name: 'Open the weekly review' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'This week' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Patterns' })).toHaveCount(0);
+});
+
 test('a Lab that is off sends /insights to the Labs page (Task 20.1)', async ({ page }) => {
   await page.goto('/insights');
   await expect(page).toHaveURL(/\/settings\/labs$/);

@@ -38,9 +38,19 @@ export const LAB_INFO: Record<LabKey, { label: string; about: string }> = {
   },
   weekly_review: {
     label: 'Weekly review',
-    about: 'The Sunday review, its evening page and the notification that goes with it.',
+    about:
+      'The Sunday review on Insights, its evening page and the notification that goes with it.',
   },
 };
+
+/** The Labs that open Insights: each adds blocks to it (Stage 2 final review, I2). */
+export const INSIGHTS_LABS = ['insights', 'weekly_review', 'plan_costs'] as const;
+
+/** Whether a gated page opens with these Labs: any one of its Labs being on is enough. */
+export function labRouteOpen(lab: LabKey | readonly LabKey[], labs: Record<LabKey, boolean>) {
+  const keys: readonly LabKey[] = typeof lab === 'string' ? [lab] : lab;
+  return keys.some((k) => labs[k]);
+}
 
 /** Only a real `true` turns a Lab on; anything missing or invalid is off. */
 export function readLabs(data: Record<string, unknown> | undefined): Record<LabKey, boolean> {
@@ -49,8 +59,8 @@ export function readLabs(data: Record<string, unknown> | undefined): Record<LabK
   return Object.fromEntries(LAB_KEYS.map((k) => [k, labs[k] === true])) as Record<LabKey, boolean>;
 }
 
-/** Whether a Lab is on, or undefined while the settings row loads. */
-export function useLabState(key: LabKey): boolean | undefined {
+/** Every Lab's state, or undefined while the settings row loads. */
+export function useLabsState(): Record<LabKey, boolean> | undefined {
   const db = useDb();
   const userId = useAuth().user?.id ?? '';
   // Wrapped, because a missing row is undefined and would look like "still loading". The result
@@ -60,7 +70,12 @@ export function useLabState(key: LabKey): boolean | undefined {
     [db, userId],
   );
   // No user yet (auth still loading) also counts as loading, so a gated route doesn't bounce.
-  return res && userId && res.id === userId ? readLabs(res.row?.data)[key] : undefined;
+  return res && userId && res.id === userId ? readLabs(res.row?.data) : undefined;
+}
+
+/** Whether a Lab is on, or undefined while the settings row loads. */
+export function useLabState(key: LabKey): boolean | undefined {
+  return useLabsState()?.[key];
 }
 
 /** Whether a Lab is on. False while the settings row loads. */

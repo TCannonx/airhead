@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { LOCAL_USER_ID } from './auth/localAuth';
 import { openUserDb } from './db/db';
 import { updateSettingsData } from './db/settings';
-import { LAB_KEYS, readLabs, setLab } from './labs';
+import { INSIGHTS_LABS, LAB_KEYS, labRouteOpen, readLabs, setLab } from './labs';
 
 const U = LOCAL_USER_ID;
 const db = () => openUserDb(U);
@@ -34,5 +34,15 @@ describe('labs (Task 20.1)', () => {
       time_zone: 'Europe/Dublin',
       labs: { pages: false, scout: true },
     });
+  });
+
+  it('labRouteOpen: one Lab, or any of several (final review I2)', () => {
+    const off = readLabs(undefined);
+    expect(labRouteOpen('pages', off)).toBe(false);
+    expect(labRouteOpen('pages', { ...off, pages: true })).toBe(true);
+    expect(labRouteOpen(INSIGHTS_LABS, off)).toBe(false);
+    expect(labRouteOpen(INSIGHTS_LABS, { ...off, scout: true, checkup: true })).toBe(false);
+    for (const k of INSIGHTS_LABS)
+      expect(labRouteOpen(INSIGHTS_LABS, { ...off, [k]: true })).toBe(true);
   });
 });
