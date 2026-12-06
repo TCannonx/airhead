@@ -142,15 +142,14 @@ select is((select count(*)::integer from public.item_links
   'and lands on the existing row');
 
 -- The server writes an AI link; the owner removes it from a device.
+-- No role claim (like pg_cron or a SQL drain): auth.role() is null, which must count as the server.
 reset role;
-set local role service_role;
 insert into public.item_links (id, user_id, from_item_id, to_item_id, kind, reason, confidence, created_by)
 values ('a1000000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-00000000000a',
         '10000000-0000-4000-8000-000000000642', '10000000-0000-4000-8000-000000000641', 'source',
         'Same meeting', 0.8, 'ai');
 select is((select created_by || ' ' || reason from public.item_links where id = 'a1000000-0000-4000-8000-000000000004'),
   'ai Same meeting', 'a server insert keeps created_by ai');
-reset role;
 set local role authenticated;
 select lives_ok($$insert into public.item_links (id, user_id, from_item_id, to_item_id, kind, reason, created_by, deleted_at)
   values ('a1000000-0000-4000-8000-000000000004', '00000000-0000-0000-0000-00000000000a',

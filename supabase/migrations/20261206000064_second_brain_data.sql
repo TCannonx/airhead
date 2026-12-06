@@ -62,7 +62,7 @@ declare
   v_flatten boolean := false;
 begin
   -- current_user: the session role (this trigger is not security definer).
-  if tg_op = 'UPDATE' and (current_user = 'authenticated' or (select auth.role()) = 'authenticated') then
+  if tg_op = 'UPDATE' and (current_user = 'authenticated' or coalesce((select auth.role()), '') = 'authenticated') then
     new.kind := old.kind;
     new.rule := old.rule;
   end if;
@@ -132,7 +132,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if (current_user = 'authenticated' or (select auth.role()) = 'authenticated')
+  if (current_user = 'authenticated' or coalesce((select auth.role()), '') = 'authenticated')
      and new.meta_status is distinct from 'confirmed'
      and (old.meta_status = 'confirmed' or (new.meta_status is null and old.meta_status is not null)) then
     new.meta_status := old.meta_status;
@@ -196,7 +196,7 @@ declare
   v_id uuid;
 begin
   -- current_user: the session role (this trigger is not security definer).
-  if not (current_user = 'authenticated' or (select auth.role()) = 'authenticated') then
+  if not (current_user = 'authenticated' or coalesce((select auth.role()), '') = 'authenticated') then
     return new;
   end if;
   if tg_op = 'INSERT' then
