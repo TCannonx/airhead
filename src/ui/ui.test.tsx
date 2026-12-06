@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { createMemoryRouter, MemoryRouter } from 'react-router';
@@ -316,6 +316,40 @@ describe('Toast', () => {
       render(<Toast message="Event added" onDismiss={onDismiss} duration={1000} />);
       expect(screen.getByRole('status')).toHaveTextContent('Event added');
       act(() => vi.advanceTimersByTime(999));
+      expect(onDismiss).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(onDismiss).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('pauses while hovered and while focus is inside, then resumes (final review M1)', () => {
+    vi.useFakeTimers();
+    try {
+      const onDismiss = vi.fn();
+      render(
+        <Toast
+          message="Event added"
+          onDismiss={onDismiss}
+          duration={1000}
+          action={{ label: 'View', onClick: () => {} }}
+        />,
+      );
+      const toast = screen.getByRole('status');
+      act(() => vi.advanceTimersByTime(600));
+      fireEvent.pointerEnter(toast, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(5000));
+      expect(onDismiss).not.toHaveBeenCalled();
+      fireEvent.pointerLeave(toast, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(300));
+      expect(onDismiss).not.toHaveBeenCalled();
+      // Focus inside pauses it too.
+      act(() => screen.getByRole('button', { name: 'View' }).focus());
+      act(() => vi.advanceTimersByTime(5000));
+      expect(onDismiss).not.toHaveBeenCalled();
+      act(() => screen.getByRole('button', { name: 'View' }).blur());
+      act(() => vi.advanceTimersByTime(99));
       expect(onDismiss).not.toHaveBeenCalled();
       act(() => vi.advanceTimersByTime(1));
       expect(onDismiss).toHaveBeenCalledOnce();

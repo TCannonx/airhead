@@ -10,10 +10,13 @@ import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
-const toastMs = vi.hoisted(() => ({ value: 8_000 }));
+const toastMs = vi.hoisted(() => ({ value: 8_000, undo: 8_000 }));
 vi.mock('./toast', () => ({
   get TOAST_MS() {
     return toastMs.value;
+  },
+  get UNDO_TOAST_MS() {
+    return toastMs.undo;
   },
 }));
 
@@ -38,6 +41,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   toastMs.value = 8_000;
+  toastMs.undo = 8_000;
 });
 
 describe('instant events on the Capture tab', () => {
@@ -63,8 +67,8 @@ describe('instant events on the Capture tab', () => {
     expect(within(toast).getByRole('button', { name: 'Undo' })).toBeVisible();
   });
 
-  it('the Undo toast disappears by itself (after TOAST_MS)', async () => {
-    toastMs.value = 300;
+  it('the Undo toast disappears by itself (after UNDO_TOAST_MS)', async () => {
+    toastMs.undo = 300;
     renderAt('/capture');
     await userEvent.type(await screen.findByLabelText('Capture'), 'dentist tomorrow 3pm{Enter}');
     expect(await screen.findByRole('status')).toBeVisible();
@@ -73,9 +77,20 @@ describe('instant events on the Capture tab', () => {
     });
   });
 
-  it('TOAST_MS is 4 seconds', async () => {
+  it('the Undo toast does not use the shorter Saved time (final review M1)', async () => {
+    toastMs.value = 100;
+    renderAt('/capture');
+    await userEvent.type(await screen.findByLabelText('Capture'), 'dentist tomorrow 3pm{Enter}');
+    const toast = await screen.findByRole('status');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(toast).toBeInTheDocument();
+    expect(within(toast).getByRole('button', { name: 'Undo' })).toBeVisible();
+  });
+
+  it('TOAST_MS is 4 seconds; the Undo toast keeps 8 (final review M1)', async () => {
     const real = await vi.importActual<typeof import('./toast')>('./toast');
     expect(real.TOAST_MS).toBe(4_000);
+    expect(real.UNDO_TOAST_MS).toBe(8_000);
   });
 
   it('a fuzzy date makes a suggestion card on Today and the plain Saved toast', async () => {

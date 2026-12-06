@@ -8,7 +8,7 @@ import { captureViewPath } from '../../lib/db/captureView';
 import { useDb } from '../../lib/db/context';
 import { eventLabel, undoInstantEvent } from '../../lib/db/events';
 import { createNote } from '../../lib/db/notes';
-import { TOAST_MS } from './toast';
+import { TOAST_MS, UNDO_TOAST_MS } from './toast';
 import { Toast } from '../../ui/Toast';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
@@ -208,7 +208,12 @@ export default function CapturePage() {
             <span className="truncate">📷 {photoName}</span>
           </Chip>
         )}
-        {hint && <p className="text-footnote text-fg-muted">{hint}</p>}
+        {/* While listening the hint says so: the pressed button alone shows no state (M2). */}
+        {(listening || hint) && (
+          <p className="text-footnote text-fg-muted" aria-live="polite">
+            {listening ? 'Listening… tap Dictate to stop' : hint}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-footnote text-danger">
             {error}
@@ -220,7 +225,7 @@ export default function CapturePage() {
         <Toast
           key={toast.captureId}
           message={toast.label}
-          duration={TOAST_MS}
+          duration={toast.undoId ? UNDO_TOAST_MS : TOAST_MS}
           onDismiss={() => setToast(null)}
           action={
             toast.undoId

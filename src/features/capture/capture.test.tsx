@@ -175,6 +175,35 @@ describe('Capture tab', () => {
     await waitFor(() => expect(box).toHaveValue('buy eggs and milk'));
   });
 
+  it('says it is listening while Dictate is on, and stops on a second tap (final review M2)', async () => {
+    class Listening {
+      lang = '';
+      interimResults = true;
+      continuous = true;
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {}
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    (window as unknown as Record<string, unknown>).SpeechRecognition = Listening;
+    renderCapture();
+    const dictate = await screen.findByRole('button', { name: 'Dictate' });
+    await userEvent.click(dictate);
+    expect(await screen.findByText('Listening… tap Dictate to stop')).toBeVisible();
+    expect(dictate).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(dictate);
+    await waitFor(() =>
+      expect(screen.queryByText('Listening… tap Dictate to stop')).not.toBeInTheDocument(),
+    );
+    expect(dictate).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('focuses the capture box on open', async () => {
     renderCapture();
     await waitFor(() => expect(screen.getByLabelText('Capture')).toHaveFocus());
