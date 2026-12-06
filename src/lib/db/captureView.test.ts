@@ -66,6 +66,15 @@ describe('captureViewPath (final review I5)', () => {
     expect(await captureViewPath(d, cap.id)).toBe(`/library/item/${dentist.id}`);
   });
 
+  it('ignores actions that were not applied and falls back to the capture panel', async () => {
+    const d = db();
+    const cap = await save(d, 'captures', newCapture(U, { text: 'move the dentist to Friday' }));
+    const dentist = await save(d, 'items', newItem(U, { type: 'event', title: 'Dentist' }));
+    for (const status of ['proposed', 'dismissed', 'undone'] as const)
+      await save(d, 'ai_actions', action({ capture_id: cap.id, target_id: dentist.id, status }));
+    expect(await captureViewPath(d, cap.id)).toBe(`/library?capture=${cap.id}`);
+  });
+
   it('skips deleted items and falls back to the capture panel', async () => {
     const d = db();
     const cap = await save(d, 'captures', newCapture(U, { text: 'I have 9.5 days left' }));
