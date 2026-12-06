@@ -41,6 +41,7 @@ for (const [name, size] of SIZES) {
         if (name === 'phone') await touchTargets(page);
       }
       // The Labs page also holds the Scout and Check-up panels once their Labs are on.
+      await open(page, '/settings/labs', 'Labs');
       await expect(page.getByRole('switch', { name: /Scout for ideas/ })).toBeVisible();
     });
 

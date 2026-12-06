@@ -39,7 +39,7 @@ beforeEach(async () => {
 const NOW = new Date('2026-12-06T12:00:00.000Z');
 const row = (data: Record<string, unknown>) => ({ data }) as unknown as SettingsRow;
 const input = (over: Partial<SettingsSummaryInput> = {}): SettingsSummaryInput => ({
-  settings: undefined,
+  settings: null,
   email: null,
   calendars: 0,
   sync: null,
@@ -105,8 +105,10 @@ describe('Settings overview (Task 20.7)', () => {
     for (const e of SETTINGS_INDEX) {
       const link = screen.getByRole('link', { name: new RegExp(`^${e.title}`) });
       expect(link).toHaveAttribute('href', e.path);
-      const value = link.textContent?.slice(e.title.length).trim();
-      expect(value, e.title).toBeTruthy();
+      await waitFor(() => {
+        const value = link.textContent?.slice(e.title.length).trim();
+        expect(value, e.title).toBeTruthy();
+      });
     }
     expect(screen.getByRole('link', { name: /^Account/ })).toHaveTextContent('This device only');
     expect(screen.getByRole('link', { name: /^Labs/ })).toHaveTextContent('All off');
@@ -318,8 +320,10 @@ describe('value() for each row (Task 20.7)', () => {
     expect(v(input())).toBe('No limit');
   });
 
-  it('Capture shortcuts: tokens, none yet, or the bookmarklet', () => {
+  it('Capture shortcuts: tokens, none yet, the bookmarklet, loading and a failed check', () => {
     const v = entry('/settings/capture').value;
+    expect(v(input({ tokens: undefined }))).toBe('');
+    expect(v(input({ tokens: 'error' }))).toBe('Couldn’t check');
     expect(v(input({ tokens: 2 }))).toBe('2 tokens');
     expect(v(input({ tokens: 1 }))).toBe('1 token');
     expect(v(input({ tokens: 0 }))).toBe('None yet');
@@ -371,6 +375,37 @@ describe('value() for each row (Task 20.7)', () => {
     expect(v(input({ sync: sync({ state: 'offline' }) }))).toBe('Offline');
     expect(v(input({ sync: sync({ state: 'syncing' }) }))).toBe('Syncing…');
     expect(v(input())).toBe('This device only');
+  });
+
+  it('Export, backup, sync: a failed sync says so', () => {
+    const sync = {
+      state: 'error' as const,
+      pending: 1,
+      lastSyncedAt: NOW.toISOString(),
+      message: null,
+    };
+    expect(entry('/settings/data').value(input({ sync }))).toBe('Sync problem');
+  });
+
+  it('rows that need loaded data show nothing while it loads', () => {
+    const loading = input({
+      settings: undefined,
+      calendars: undefined,
+      notificationsOn: undefined,
+      tokens: undefined,
+    });
+    for (const path of [
+      '/settings/ai',
+      '/settings/capture',
+      '/settings/notifications',
+      '/settings/calendars',
+      '/settings/work',
+      '/settings/labs',
+    ]) {
+      expect(entry(path).value(loading), path).toBe('');
+    }
+    // A user with no settings row yet is not loading: defaults apply.
+    expect(entry('/settings/labs').value(input({ settings: null }))).toBe('All off');
   });
 
   it('Labs: how many are on, or all off', () => {

@@ -1,6 +1,7 @@
 import { TZDate } from '@date-fns/tz';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../../lib/auth/context';
 import { euro, summariseUsage, type PriceRow, type UsageRow } from '../../lib/ai/usage';
 import { useDb } from '../../lib/db/context';
@@ -196,8 +197,11 @@ export default function AiUsage() {
       </table>
 
       <p className="text-caption text-fg-muted">
-        {' '}
-        Set or change the monthly limit in Settings › Airhead and AI.{' '}
+        Set or change the monthly limit in{' '}
+        <Link to="/settings/ai" className="underline">
+          Settings › Airhead and AI
+        </Link>
+        .
       </p>
 
       <div>

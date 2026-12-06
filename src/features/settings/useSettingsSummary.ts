@@ -47,7 +47,13 @@ export function useSettingsSummary(): SettingsSummaryInput {
   const db = useDb();
   const sync = useSync();
   const month = useMonthUsage();
-  const settings = useLiveQuery(() => db.settings.get(user?.id ?? ''), [db, user?.id]);
+  // Wrapped, because a missing row is undefined and would look like "still loading".
+  const settingsRes = useLiveQuery(
+    async () => ({ id: user?.id ?? '', row: await db.settings.get(user?.id ?? '') }),
+    [db, user?.id],
+  );
+  const settings =
+    settingsRes && settingsRes.id === (user?.id ?? '') ? (settingsRes.row ?? null) : undefined;
   const calendars = useLiveQuery(
     async () =>
       (await db.feeds.where('kind').equals('linked_in').toArray()).filter((f) => !f.deleted_at)
@@ -59,13 +65,13 @@ export function useSettingsSummary(): SettingsSummaryInput {
     [db],
   );
   const tokenService = services.captureTokens;
-  const [tokens, setTokens] = useState<number | null>(null);
+  const [tokens, setTokens] = useState<number | 'error' | undefined>(undefined);
   useEffect(() => {
     if (!tokenService) return;
     let alive = true;
     tokenService.list().then(
       (rows) => alive && setTokens(rows.filter((r) => !r.revoked_at).length),
-      () => undefined,
+      () => alive && setTokens('error'),
     );
     return () => {
       alive = false;
@@ -75,9 +81,9 @@ export function useSettingsSummary(): SettingsSummaryInput {
   return {
     settings,
     email: services.auth.mode === 'local' ? null : (user?.email ?? null),
-    calendars: calendars ?? 0,
+    calendars,
     sync: sync.status ?? null,
-    notificationsOn: notificationsOn ?? false,
+    notificationsOn,
     monthSpend: month.status === 'ready' ? month.spend : null,
     tokens: tokenService ? tokens : null,
     now: new Date(),

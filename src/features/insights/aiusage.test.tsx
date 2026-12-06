@@ -107,7 +107,10 @@ describe('Insights → AI usage', () => {
   it('points to Settings for the monthly limit instead of holding the form', async () => {
     setup(fakeUsage());
     await screen.findByRole('region', { name: 'AI usage' });
-    expect(await screen.findByText(/in Settings › Airhead and AI/)).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Settings › Airhead and AI' })).toHaveAttribute(
+      'href',
+      '/settings/ai',
+    );
     expect(screen.queryByLabelText('Monthly limit (€)')).not.toBeInTheDocument();
   });
 

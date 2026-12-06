@@ -8,19 +8,20 @@ import { agoText } from '../sync/labels';
 
 /** What each row's current value is worked out from (all real data, see useSettingsSummary). */
 export interface SettingsSummaryInput {
-  settings: SettingsRow | undefined;
+  /** undefined while loading; null when the user has no settings row yet (defaults apply). */
+  settings: SettingsRow | null | undefined;
   /** Signed-in email; null in local mode. */
   email: string | null;
-  /** Linked (read-only iCal) calendars. */
-  calendars: number;
+  /** Linked (read-only iCal) calendars; undefined while loading. */
+  calendars: number | undefined;
   /** Null when nothing syncs (local mode). */
   sync: SyncStatus | null;
-  /** Whether any device gets push notifications. */
-  notificationsOn: boolean;
+  /** Whether any device gets push notifications; undefined while loading. */
+  notificationsOn: boolean | undefined;
   /** AI spend so far this month in euros; null when unknown (offline, local mode). */
   monthSpend: number | null;
-  /** Live capture tokens; null when tokens need a server that is not there. */
-  tokens: number | null;
+  /** Live capture tokens: undefined while loading, null without a server, 'error' if the list failed. */
+  tokens: number | null | undefined | 'error';
   now: Date;
 }
 
@@ -65,6 +66,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     group: 'brain',
     keywords: ['budget', 'limit', 'cap', 'cost', 'spend', 'usage', 'memory', 'facts', 'remember'],
     value: (s) => {
+      if (s.settings === undefined) return '';
       const cap = aiCap(s);
       if (cap === null) return 'No limit';
       return s.monthSpend === null
@@ -78,7 +80,15 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     group: 'brain',
     keywords: ['token', 'shortcut', 'ios', 'siri', 'back tap', 'bookmarklet', 'share'],
     value: (s) =>
-      s.tokens === null ? 'Bookmarklet' : s.tokens === 0 ? 'None yet' : plural(s.tokens, 'token'),
+      s.tokens === undefined
+        ? ''
+        : s.tokens === null
+          ? 'Bookmarklet'
+          : s.tokens === 'error'
+            ? 'Couldn’t check'
+            : s.tokens === 0
+              ? 'None yet'
+              : plural(s.tokens, 'token'),
   },
   {
     path: '/settings/notifications',
@@ -86,14 +96,19 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     group: 'day',
     keywords: ['push', 'brief', 'morning', 'reminders', 'today', 'plan', 'evening', 'window'],
     value: (s) =>
-      s.notificationsOn ? `On · brief ${readNotifSettings(s.settings).brief_time}` : 'Off',
+      s.notificationsOn === undefined || s.settings === undefined
+        ? ''
+        : s.notificationsOn
+          ? `On · brief ${readNotifSettings(s.settings).brief_time}`
+          : 'Off',
   },
   {
     path: '/settings/calendars',
     title: 'Calendars',
     group: 'day',
     keywords: ['ical', 'linked', 'subscribe', 'sharing', 'us calendar', 'prep', 'feed'],
-    value: (s) => (s.calendars === 0 ? 'None linked' : `${s.calendars} linked`),
+    value: (s) =>
+      s.calendars === undefined ? '' : s.calendars === 0 ? 'None linked' : `${s.calendars} linked`,
   },
   {
     path: '/settings/work',
@@ -101,6 +116,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     group: 'day',
     keywords: ['entitlement', 'holiday', 'location', 'office', 'wfh', 'leave', 'hours', 'days off'],
     value: (s) => {
+      if (s.settings === undefined) return '';
       const w = readWorkSettings(s.settings);
       return `${plural(w.entitlement, 'day')} leave · ${plural(w.working_days.length, 'day')} a week`;
     },
@@ -113,6 +129,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     value: (s) => {
       if (!s.sync) return 'This device only';
       if (s.sync.state === 'offline') return 'Offline';
+      if (s.sync.state === 'error') return 'Sync problem';
       if (s.sync.state === 'syncing') return 'Syncing…';
       if (!s.sync.lastSyncedAt) return 'Not synced yet';
       return `Synced ${agoText(s.sync.lastSyncedAt, s.now.getTime())}`;
@@ -133,6 +150,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
       'weekly review',
     ],
     value: (s) => {
+      if (s.settings === undefined) return '';
       const on = Object.values(readLabs(s.settings?.data)).filter(Boolean).length;
       return on === 0 ? 'All off' : `${on} on`;
     },
