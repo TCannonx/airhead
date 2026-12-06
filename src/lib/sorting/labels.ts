@@ -13,6 +13,7 @@ export const TYPE_LABELS: Record<ItemType, string> = {
   meeting: 'Meeting',
   note: 'Note',
   list_entry: 'List entry',
+  fact: 'Quick fact',
 };
 
 /** Types offered when sorting by hand (list entries come with lists in Phase 3). */

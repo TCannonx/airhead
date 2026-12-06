@@ -37,6 +37,7 @@ function fixtures(userId: string, settings: Row | null): Record<SyncTable, Row> 
     topic: id(),
     feed: id(),
     page: id(),
+    folder: id(),
   };
   const base = (rowId: string = id()) => ({
     id: rowId,
@@ -96,6 +97,10 @@ function fixtures(userId: string, settings: Row | null): Record<SyncTable, Row> 
       top3_date: '2031-01-06',
       carry_count: 1,
       completed_at: null,
+      folder_id: ids.folder,
+      occurred_at: '2031-01-05T18:00:00.000Z',
+      about: 'Every table about',
+      meta_status: 'confirmed',
     },
     lists: { ...base(ids.list), name: 'Every table list', sort_order: 7 },
     topics: { ...base(ids.topic), name: 'Every table topic' },
@@ -320,6 +325,26 @@ function fixtures(userId: string, settings: Row | null): Record<SyncTable, Row> 
       page_id: ids.page,
       item_id: id(),
       note: 'Every table link',
+    },
+    folders: {
+      ...base(ids.folder),
+      name: 'Every table folder',
+      parent_id: null,
+      icon: null,
+      color: null,
+      sort_order: 9,
+      kind: 'user',
+      rule: null,
+    },
+    // A link the owner made, between the fixture note and its capture's id.
+    item_links: {
+      ...base(),
+      from_item_id: ids.note,
+      to_item_id: ids.capture,
+      kind: 'related',
+      reason: null,
+      confidence: null,
+      created_by: 'user',
     },
   };
 }

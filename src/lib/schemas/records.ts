@@ -57,8 +57,12 @@ export const ITEM_TYPES = [
   'meeting',
   'note',
   'list_entry',
+  // A quick fact (Task 21.1): title = label, data.value, data.secret, data.uses.
+  'fact',
 ] as const;
 export const ITEM_STATUSES = ['open', 'suggested', 'done', 'dropped'] as const;
+/** NULL: never processed (rows from before Task 21.1); new rows are pending. */
+export const META_STATUSES = ['pending', 'proposed', 'confirmed'] as const;
 
 export const itemSchema = z.object({
   ...syncColumns,
@@ -81,6 +85,13 @@ export const itemSchema = z.object({
   top3_date: date.nullable(),
   carry_count: z.number().int().min(0),
   completed_at: ts.nullable(),
+  /** Second-brain metadata (Task 21.1). Optional so rows from older devices still parse. */
+  folder_id: id.nullish(),
+  /** When it happened ("When" shows occurred_at ?? the capture time). */
+  occurred_at: ts.nullish(),
+  /** One line about the item, at most 80 characters. */
+  about: z.string().nullish(),
+  meta_status: z.enum(META_STATUSES).nullish(),
 });
 
 export const listSchema = z.object({
@@ -498,6 +509,44 @@ export const pageItemSchema = z.object({
 export type PageItem = z.infer<typeof pageItemSchema>;
 export type BriefContent = z.infer<typeof briefContentSchema>;
 
+export const FOLDER_KINDS = ['user', 'smart'] as const;
+
+/**
+ * A folder (Task 21.1): the owner's tree, at most 3 deep, or a smart folder
+ * (`kind: 'smart'`, `rule`, see readRule in src/lib/db/folders.ts).
+ */
+export const folderSchema = z.object({
+  ...syncColumns,
+  name: z.string(),
+  parent_id: id.nullable(),
+  icon: z.string().nullable(),
+  color: z.string().nullable(),
+  sort_order: z.number().int(),
+  kind: z.enum(FOLDER_KINDS),
+  rule: z.record(z.string(), z.unknown()).nullable(),
+});
+export type Folder = z.infer<typeof folderSchema>;
+export type FolderKind = (typeof FOLDER_KINDS)[number];
+
+export const LINK_KINDS = ['related', 'derived_from', 'source', 'answers'] as const;
+
+/**
+ * A link between two items (Task 21.1). Mostly server-written; a device adds
+ * only `created_by: 'user'` links and may remove (soft-delete) any link.
+ */
+export const itemLinkSchema = z.object({
+  ...syncColumns,
+  from_item_id: id,
+  to_item_id: id,
+  kind: z.enum(LINK_KINDS),
+  reason: z.string().nullable(),
+  confidence: z.number().nullable(),
+  created_by: z.enum(['ai', 'user']),
+});
+export type ItemLink = z.infer<typeof itemLinkSchema>;
+export type LinkKind = (typeof LINK_KINDS)[number];
+export type MetaStatus = (typeof META_STATUSES)[number];
+
 /** Tables that sync with Supabase, in a stable order. */
 export const SYNC_TABLES = [
   'settings',
@@ -529,6 +578,8 @@ export const SYNC_TABLES = [
   'month_digests',
   'pages',
   'page_items',
+  'folders',
+  'item_links',
 ] as const;
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
@@ -562,6 +613,8 @@ export const schemas = {
   month_digests: monthDigestSchema,
   pages: pageSchema,
   page_items: pageItemSchema,
+  folders: folderSchema,
+  item_links: itemLinkSchema,
 } as const satisfies Record<SyncTable, z.ZodType>;
 
 export interface RowTypes {
@@ -594,4 +647,6 @@ export interface RowTypes {
   month_digests: MonthDigest;
   pages: Page;
   page_items: PageItem;
+  folders: Folder;
+  item_links: ItemLink;
 }

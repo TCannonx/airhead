@@ -60,6 +60,10 @@ export function newItem(
     top3_date: null,
     carry_count: 0,
     completed_at: null,
+    folder_id: null,
+    occurred_at: null,
+    about: null,
+    meta_status: 'pending',
     ...fields,
   };
 }

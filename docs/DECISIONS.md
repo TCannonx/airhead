@@ -1895,3 +1895,30 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **M1.** `Toast` pauses while a mouse is over it or focus is inside it. Capture picks `UNDO_TOAST_MS` (8 s) for the instant-event Undo and keeps 4 s for "Saved · View"; other Undo toasts already use the 8 s default.
 - **M3.** Today renders no section until `useToday()` resolves (no skeleton pattern exists for Today).
 - **Push targets.** `src/app/pushTargets.test.ts` lists every in-app push url, cross-checks the list against the function sources, and asserts each matches a route that is core or opens with the Lab that gates its job.
+
+## 2026-12-06 · Task 21.1 Second-brain data (Stage 3 calls)
+
+Calls made in the Stage 3 plan, recorded here as the plan asks:
+
+- **Backfill (owner's decision).** Existing items get AI metadata marked `confirmed`, with no review queue and no follow-ups. It runs in batches through the job ledger, within the monthly cap. With "Ask me first" the backfill drops new-folder proposals instead of making Suggestions. Ink notes with no readable text yet are set to `pending` without an AI call (Stage 5's transcription fills them).
+- **Secret facts (owner's decision).** The device saves the fact item, and the capture keeps only the label (`text = label`, `payload.fact_item_id`): a deliberate exception to "the capture's own text is never altered" (the value is moved, not dropped). Detection covers captures (on the device, and again in `sort-batch`), not typed note bodies.
+- **Smart folders are rows** (`kind='smart'`, `rule` jsonb) with deterministic ids `seedFolderId(userId, n)`. Migration 0064 seeds every user in `public.settings`; a device seeds a new user (`ensureSeedFolders`) only after `folders` has been pulled once, so two devices write the same rows and a deleted seed never comes back. "Lists" stays the existing Library row and is not seeded.
+- **item_links are mostly server-written.** Ids are deterministic (`linkId`), so a device re-adding a removed link restores the same row. The owner may remove any link by soft delete; a removed AI link stays removed (unique `(user_id, from_item_id, to_item_id, kind)`, the server inserts with `do nothing`).
+- **A new-folder proposal is a Suggestion card** (`source.type = 'folder'`, `items.data.proposed_folder = "<path>"`, one card per path). Accept creates the folders (reusing same-named ones), files the items and clears the key; Dismiss clears the key.
+- **Routes.** `library/folder/:id`, `library/facts`, `library/all` (the old Everything list) and `settings/folders`. Person pages use the existing `library/pages/:id`.
+- **One question per item, ever.** `MAX_FOLLOW_UPS = 1`, `MAX_OPTIONS = 3`, `MAX_ROUNDS = 1`.
+- **Quick facts in Ask, on the device only**, matched by label words, masked when secret.
+- **"When"** shows `occurred_at ?? capture.captured_at ?? created_at`; sorting may set it only to a time not in the future.
+- **Deleting a folder** soft-deletes it and its subfolders and unfiles their items. Smart folders can be renamed and reordered, never deleted.
+
+What Task 21.1 built, and where it differs from the brief (pre-flight review rulings I3, I4, I16, I17, I23):
+
+- **No device push is refused (I3).** `item_links` has no `check (from <> to)` and its insert policy checks only `user_id = (select auth.uid())`. The trigger `item_links_owner_edits` (before insert or update, device writes only) forces `created_by = 'user'` on insert, stores a link from an item to itself as soft-deleted, and gives a row whose `(from, to, kind)` already exists under another id that row's id, so the upsert updates it instead of breaking the unique key. On update it keeps every column but `deleted_at` (and `reason` on the owner's own links), so a removed AI link stays `created_by = 'ai'`. `confidence` has no range check for the same reason.
+- **Confirmed metadata survives stale device writes (I4).** `items_meta_guard` (before update, device writes only): a write whose `meta_status` is not `confirmed` keeps the server's `meta_status`, `folder_id`, `about` and `occurred_at` when the row is `confirmed`, or when it would set `meta_status` back to NULL. An owner edit that sets `confirmed` passes through. Later migrations that add metadata columns (0065) must add them to this function.
+- **Device detection** in the three triggers is the 0049 pattern, `current_user = 'authenticated' or auth.role() = 'authenticated'`. A security-definer RPC that a device calls also counts as a device write; a later task writing links or metadata through such an RPC must allow for that.
+- **folders_guard** counts only live folders, up the ancestors and down the folder's own subfolders, and flattens (`parent_id = null`) a depth over 3 or a cycle. `canNest` on the device uses the same rule. `createFolder` under a parent that is too deep creates the folder at the top level.
+- **Seeds (I16).** Work, Home (user); People `{"pages":"person"}`, Ideas `{"type":"idea"}`, Reading list `{"type":"reading"}`, Meetings `{"type":"meeting"}` (smart), `sort_order = n`. `reading` and `meeting` are real item types (`ITEM_TYPES`, the `items_type_check`), not subtypes, so the rules use `type`. `SEED_FOLDERS`, `SmartRule`, `readRule` and `seedFolderId` live in `src/lib/db/folders.ts` (they need `ItemType`, so not in the import-free brain dir).
+- **deleteFolder returns `Promise<boolean>` (I17)**, not `void`: false and no change for a smart folder or an unknown id. A smart folder found inside a deleted folder moves to the top level instead of being deleted. Unfiled items get `meta_status = 'confirmed'` (an owner edit), so sorting does not refile them.
+- **addLink** throws for a link from an item to itself (a device-side error only; the server would store it removed).
+- **pgTAP cannot show "existing rows stay NULL"** directly (the migration runs before the test inserts rows): `0064` checks the column default is `'pending'`, that the column is nullable, and that an explicit NULL row reads NULL while a new row reads `pending`.
+
