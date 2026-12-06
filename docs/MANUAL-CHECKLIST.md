@@ -239,7 +239,7 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 
 ## Phase 14 — History
 
-- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
 - [ ] [ ] [ ] Library → Pages lists your repeating events and topics after the first minute; a place appears once three events share a location
 - [ ] [ ] [ ] Capture "Need to ask Niamh and Trevor about the kitchen extension by Friday": after sorting, Settings → Memory → People Airhead noticed shows Niamh and Trevor; "Keep a page" moves them to Library → Pages → People; the Kitchen extension project page is there
 - [ ] [ ] [ ] The next morning a page you used has a summary and dated facts; Rebuild says "tonight" and the summary is rewritten overnight; Rename and Archive work and reach the other device
@@ -250,7 +250,7 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 
 ## Phase 15 — Digest and re-plan
 
-- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
 - [ ] [ ] [ ] Morning: Today shows "From your plan" (what to prepare, clashes, tasks ready today, a reading pick) and, when something was left out, a "Left out: …" line
 - [ ] [ ] [ ] Add an event for today after the evening run: within about 25 minutes of the brief, or 5 minutes after the change, its reminders are planned (Insights → AI usage shows a small call)
 - [ ] [ ] [ ] Move tomorrow's 08:00 event to 15:00: the evening "Get ready" disappears and one appears that morning
@@ -261,7 +261,7 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 
 ## Phase 16 — Reading
 
-- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
 - [ ] [ ] [ ] Capture "For the spring marathon, Niamh recommended https://… and also https://… worth a read": two reading items appear, the rest of the note is still sorted
 - [ ] [ ] [ ] On the other device, each link shows its kind, minutes, a three-line summary, key points, why you saved it and its topics (Library and the item page)
 - [ ] [ ] [ ] Save the same link again with "?utm_source=x" on the end: no second reading item
@@ -272,7 +272,7 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 
 ## Phase 17 — Learning and the weekly review
 
-- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
 - [ ] [ ] [ ] Snooze the evening "Get ready" for training to the morning three times over a couple of weeks: Settings → Memory shows a new fact like "Packs the training bag in the morning"; the next plan puts it in the morning
 - [ ] [ ] [ ] Remove that fact in Settings → Memory: the next plan goes back to the evening
 - [ ] [ ] [ ] Sunday's weekly review mentions how the reminders went and, when something keeps slipping, proposes moving, splitting or dropping it under Inbox → Needs your OK; nothing changes until you approve, and Undo works
@@ -280,7 +280,7 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 
 ## Stage 1 — Fix what's broken
 
-- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
 - [ ] [ ] [ ] In dark mode, open an existing handwritten note: the page is light paper and the ink is easy to read
 - [ ] [ ] [ ] Draw a line in each ink colour (black, blue, red, green) and with the highlighter: each is clear on the paper
 - [ ] [ ] [ ] Settings shows the status row at the top: "All systems working" with when captures were last sorted (hidden when offline); "Not started yet" before the first background run, "Background jobs stopped" if nothing ran for over a day
@@ -288,7 +288,7 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 
 ## Stage 2 — New shell
 
-- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
 - [ ] [ ] [ ] Four tabs and the gear on the phone; the iPad sidebar
 - [ ] [ ] [ ] Capture shows only the box and buttons; Save gives the toast and View opens the item
 - [ ] [ ] [ ] Dictate works on the iPhone keyboard and in Chrome
