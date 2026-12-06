@@ -114,9 +114,20 @@ export function findSecretIn(text: string): { label: string; value: string } | n
   return null;
 }
 
-/** The text with every occurrence of the secret value replaced by MASK. */
+/**
+ * The text with every occurrence of the secret value replaced by MASK, outside
+ * links: a link that happens to hold the same characters is kept as it is.
+ */
 export function maskSecretIn(text: string, secret: { value: string }): string {
-  return secret.value ? text.split(secret.value).join(MASK) : text;
+  if (!secret.value) return text;
+  let out = '';
+  let at = 0;
+  for (const m of text.matchAll(LINKS)) {
+    const start = m.index ?? 0;
+    out += text.slice(at, start).split(secret.value).join(MASK) + m[0];
+    at = start + m[0].length;
+  }
+  return out + text.slice(at).split(secret.value).join(MASK);
 }
 
 /** The text with every secret it holds masked (findSecretIn, until none is left). */
@@ -131,12 +142,26 @@ export function maskSecrets(text: string): string {
 }
 
 /**
+ * Whether a capture is a whole secret fact when its text is one: one line of
+ * text, no photo, no url and no link in the text.
+ */
+export function isPlainLine(capture: {
+  text: string | null | undefined;
+  url?: string | null;
+  photo?: boolean;
+}): boolean {
+  const text = capture.text?.trim() ?? '';
+  return !capture.url && !capture.photo && !hasLink(text) && !/[\r\n]/.test(text);
+}
+
+/**
  * The secret in a capture, by the one rule the device and the server share
  * (Task 21.3), and what the capture's text becomes:
- * - text only (no photo, no url, no link in the text): the whole text is the
- *   secret fact, and the capture keeps only its label (`masked` false);
- * - a photo's caption or a link's words: the secret is found line by line, and
- *   the capture keeps its words with the value masked (`masked` true).
+ * - one line of text only (no photo, no url, no link in the text): the whole
+ *   text is the secret fact, and the capture keeps only its label (`masked` false);
+ * - several lines, a photo's caption or a link's words: the secret is found
+ *   line by line, and the capture keeps its words with the value masked
+ *   (`masked` true), so "buy milk" on the line above is still sorted.
  * Either way the value is never kept in the capture.
  */
 export function captureSecret(capture: {
@@ -146,7 +171,7 @@ export function captureSecret(capture: {
 }): { label: string; value: string; text: string; masked: boolean } | null {
   const text = capture.text?.trim() ?? '';
   if (!text) return null;
-  if (!capture.url && !capture.photo && !hasLink(text)) {
+  if (isPlainLine(capture)) {
     const hit = detectSecret(text);
     return hit ? { ...hit, text: hit.label, masked: false } : null;
   }

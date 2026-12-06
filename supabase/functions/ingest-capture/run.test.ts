@@ -184,3 +184,19 @@ Deno.test('a fact whose capture could not be saved is removed (Task 21.3)', asyn
   assertEquals(failed, true);
   assertEquals(removed, [facts[0]!.id]);
 });
+
+Deno.test('several lines of text keep their words, the value masked (Task 21.3)', async () => {
+  const { d, rows, facts } = await deps();
+  await runIngest(TOKEN, { text: 'buy milk\ndoor code 4821#' }, d);
+  assertEquals(rows[0]!.text, 'buy milk\ndoor code •••');
+  assertEquals([facts[0]!.title, facts[0]!.data.value], ['Door code', '4821#']);
+  assertEquals(rows[0]!.payload.fact_item_id, facts[0]!.id);
+  assertEquals(JSON.stringify(rows).includes('4821'), false);
+});
+
+Deno.test('a link holding the same characters as the value is kept (Task 21.3)', async () => {
+  const { d, rows, facts } = await deps();
+  await runIngest(TOKEN, { text: 'door code 1234 https://e.example/p/1234' }, d);
+  assertEquals(rows[0]!.text, 'door code ••• https://e.example/p/1234');
+  assertEquals(facts[0]!.data.value, '1234');
+});

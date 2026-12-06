@@ -553,3 +553,51 @@ Deno.test(
     assertEquals(plan.items.length > facts.length, true, 'the model items are kept');
   },
 );
+
+Deno.test('a saved page waiting for its summary has its secret masked (Task 21.3)', async () => {
+  const x = scriptedDb({
+    rpcs: {
+      claim_captures_for_sort: () => ({
+        data: [{ id: 'c1', text: 'buy milk', url: null, payload: {} }],
+        error: null,
+      }),
+      hybrid_search_for: () => ({ data: [], error: null }),
+      relevant_facts: () => ({ data: [], error: null }),
+      apply_sort_batch: () => ({
+        data: { items: 0, captures: 1, links: 0, actions: 0 },
+        error: null,
+      }),
+    },
+    table: (table, calls) =>
+      table === 'captures' && has(calls, 'eq', 'payload->>summary_pending')
+        ? [
+            {
+              id: 'l1',
+              text: 'router notes https://r.example\nwifi pw: Blue-Fox-77',
+              url: 'https://r.example',
+              payload: { summary_pending: true, article_text: 'How to set up a router.' },
+            },
+          ]
+        : [],
+  });
+  const ai = fakeAI({ results: [sortResult('c1'), sortResult('l1')], digest: null });
+  const embedded: string[] = [];
+  await runSortBatch(
+    {
+      db: x.db,
+      ai: ai.ai,
+      store: usage,
+      embed: (text) => {
+        embedded.push(text);
+        return Promise.resolve(Array.from({ length: 384 }, () => 0));
+      },
+    },
+    USER_A,
+    false,
+  );
+  const requests = JSON.stringify(ai.calls);
+  assert(ai.calls.length > 0, 'the page was sent');
+  assert(requests.includes('wifi pw: •••'), requests);
+  for (const seen of [requests, JSON.stringify(embedded), JSON.stringify(x.rpcCalls)])
+    assert(!seen.includes('Blue-Fox-77'), seen);
+});

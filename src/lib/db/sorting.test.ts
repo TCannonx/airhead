@@ -153,3 +153,20 @@ describe('trash', () => {
     expect(trash.map((i) => i.id)).toEqual([recent.id]);
   });
 });
+
+describe('Sort as with a secret in several lines (Task 21.3, fix round 3)', () => {
+  it('masks the value in the capture and never puts it in the item', async () => {
+    const capture = await save(
+      db,
+      'captures',
+      newCapture(USER, { kind: 'text', text: 'buy milk\ndoor code 4821#' }),
+    );
+    const item = await sortCaptureAs(db, USER, capture.id, 'note');
+    expect(item?.type).toBe('note');
+    const after = await db.captures.get(capture.id);
+    expect(after?.text).toBe('buy milk\ndoor code •••');
+    const fact = await db.items.get(String(after?.payload.fact_item_id));
+    expect(fact?.data.value).toBe('4821#');
+    expect(JSON.stringify([after, item])).not.toContain('4821');
+  });
+});

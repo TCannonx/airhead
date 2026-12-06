@@ -1,7 +1,7 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1.0.19';
 import fx from '../../../tests/fixtures/ai/link-enrich.json' with { type: 'json' };
 import type { AIClient, UsageStore } from '../_shared/ai.ts';
-import { enrichLink, unreadableReason } from './enrich.ts';
+import { enrichLink, linkNote, unreadableReason } from './enrich.ts';
 import type { LinkInfo } from './extract.ts';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -160,4 +160,15 @@ Deno.test('reasons in plain words', () => {
     ],
     ['not found', 'too large', 'blocked', 'timed out', 'needs sign-in'],
   );
+});
+
+Deno.test('a secret line is masked before the note is flattened (Task 21.3)', async () => {
+  const note = linkNote('Notes about the router setup https://r.example\nwifi pw: Blue-Fox-77');
+  assertEquals(note, 'Notes about the router setup wifi pw: •••');
+  const { client, calls } = ai(fx.output);
+  await enrichLink(
+    { ai: client, usage },
+    { userId: USER, url: 'https://r.example', note, info: read, fetched: { status: 'ok' } },
+  );
+  assertEquals(JSON.stringify(calls).includes('Blue-Fox-77'), false);
 });

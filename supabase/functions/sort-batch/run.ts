@@ -7,7 +7,7 @@ import { SortResult } from '../_shared/schemas/sort.ts';
 import { leaveYearFor } from '../_shared/leave/engine.ts';
 import { readWork } from '../_shared/leave/work.ts';
 import { readFiling, readQuestions } from '../_shared/brain/brainSettings.ts';
-import { captureSecret, hasLink, redactForAI } from '../_shared/brain/secretFact.ts';
+import { captureSecret, isPlainLine, redactForAI } from '../_shared/brain/secretFact.ts';
 import { supabaseHistoryStore } from '../_shared/history/store.ts';
 import { type ActionContext, type BookingRow, type ItemRow } from './actions.ts';
 import { type CandidateRow, pickCandidates } from './candidates.ts';
@@ -112,9 +112,11 @@ async function sortClaimed(
     .is('deleted_at', null)
     .order('captured_at', { ascending: true })
     .limit(Math.max(0, BATCH_SIZE - batch.length));
-  const links = (pending ?? []).filter(
-    (c) => typeof (c.payload as { article_text?: unknown })?.article_text === 'string',
-  );
+  // Their words go through the same masking as the batch (Task 21.3): an old
+  // link capture may still hold a secret line.
+  const links = (pending ?? [])
+    .filter((c) => typeof (c.payload as { article_text?: unknown })?.article_text === 'string')
+    .map((c) => ({ ...c, text: c.text === null ? null : redactForAI(c.text) }));
 
   // Notes changed since the AI last looked (Task 11.0). They ride along with a
   // batch that runs anyway; the 5-minute check also runs one for a note that has
@@ -466,13 +468,13 @@ export function guardSecrets(captures: BatchCapture[]): {
   const batch = captures.map((c) => {
     const files = (c.payload as { files?: unknown } | null)?.files;
     const photo = Array.isArray(files) && files.length > 0;
-    const linked = !!c.url || photo || hasLink(c.text ?? '');
+    const plain = isPlainLine({ text: c.text, url: c.url, photo });
     const factId = (c.payload as { fact_item_id?: unknown } | null)?.fact_item_id;
     if (typeof factId === 'string' && factId) {
       // A device-made fact: a text-only capture is the fact itself (its text is
       // the label); a photo or a link was saved with its value masked and is
       // sorted as usual.
-      if (!linked) factItems.set(c.id, factId);
+      if (plain) factItems.set(c.id, factId);
       return { ...c, text: c.text === null ? null : redactForAI(c.text) };
     }
     // The device's rule (captureSecret): text alone becomes the label; a

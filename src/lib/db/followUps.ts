@@ -1,4 +1,4 @@
-import { detectSecret } from '../brain/secretFact';
+import { captureSecret } from '../brain/secretFact';
 import type { Capture, FollowUp } from '../schemas/records';
 import type { AirheadDb } from './db';
 import { newSecretFact } from './captures';
@@ -36,9 +36,10 @@ export async function answerFollowUp(
   const f = await db.follow_ups.get(id);
   if (!typed || !f || f.status !== 'open' || f.deleted_at) return null;
   // A secret answer ("door code 4821#") is kept as a secret fact, as a capture
-  // is (Task 21.3): the answer and the capture hold only the label.
-  const secret = detectSecret(typed);
-  const text = secret ? secret.label : typed;
+  // is (Task 21.3): the answer and the capture hold only the label, or, for an
+  // answer of several lines, its words with the value masked.
+  const secret = captureSecret({ text: typed });
+  const text = secret ? secret.text : typed;
   await update(db, 'follow_ups', id, { status: 'answered', answer: text });
   const capture = newCapture(userId, {
     text,

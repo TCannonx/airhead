@@ -38,6 +38,17 @@ export function unreadableReason(
 }
 
 /**
+ * The owner's words around a link, as sent to the AI: secret values masked
+ * line by line first (Task 21.3), then links removed and the lines joined.
+ */
+export function linkNote(text: string | null | undefined): string {
+  return maskSecrets(String(text ?? ''))
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Enriches one saved link: the page text in a data block, the owner's own words
  * around the link, one small call. An unreadable page keeps what is known, with
  * the reason, and makes no call. Minutes are counted in code.

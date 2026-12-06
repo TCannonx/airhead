@@ -276,3 +276,40 @@ describe('secret facts (Task 21.3)', () => {
     expect(JSON.stringify([capture, await db.follow_ups.get(q.id)])).not.toContain('7788');
   });
 });
+
+describe('secret facts in several lines (Task 21.3, fix round 3)', () => {
+  it('a typed capture of several lines keeps its words, the value masked', async () => {
+    const out = await createCapture(db, USER, { text: 'buy milk\ndoor code 4821#' });
+    expect(out.capture.text).toBe('buy milk\ndoor code •••');
+    expect(out.capture.payload.fact_item_id).toBe(out.fact?.id);
+    expect(out.fact).toMatchObject({
+      type: 'fact',
+      title: 'Door code',
+      data: { value: '4821#', secret: true, uses: 0 },
+    });
+    const rest = [
+      ...(await db.captures.toArray()),
+      ...(await db.items.where('type').notEqual('fact').toArray()),
+    ];
+    expect(JSON.stringify(rest)).not.toContain('4821');
+  });
+
+  it('an answer of several lines keeps its words, the value masked', async () => {
+    const q = await save(db, 'follow_ups', {
+      ...baseRecord(USER),
+      capture_id: null,
+      item_id: null,
+      note_id: null,
+      question: 'Anything else for the visit?',
+      options: [],
+      status: 'open',
+      answer: null,
+      round: 1,
+    });
+    const capture = await answerFollowUp(db, USER, q.id, 'bring the keys\ngate code 7788#');
+    expect(capture?.text).toBe('bring the keys\ngate code •••');
+    const fact = await db.items.get(String(capture?.payload.fact_item_id));
+    expect(fact?.data.value).toBe('7788#');
+    expect(JSON.stringify([capture, await db.follow_ups.get(q.id)])).not.toContain('7788');
+  });
+});

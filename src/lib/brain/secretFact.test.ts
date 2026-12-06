@@ -4,6 +4,7 @@ import {
   detectSecret,
   findSecretIn,
   hasLink,
+  isPlainLine,
   maskSecretIn,
   maskSecrets,
   maskValue,
@@ -85,6 +86,28 @@ describe('captureSecret (one rule for the device and the server)', () => {
     );
     expect(maskSecrets('door code 4821#\nwifi pw: Blue-Fox-77\nbuy milk')).toBe(
       'door code •••\nwifi pw: •••\nbuy milk',
+    );
+  });
+});
+
+describe('fix round 3: several lines and links', () => {
+  it('several lines of text keep their words, the value masked', () => {
+    expect(captureSecret({ text: 'buy milk\ndoor code 4821#' })).toEqual({
+      label: 'Door code',
+      value: '4821#',
+      text: 'buy milk\ndoor code •••',
+      masked: true,
+    });
+    expect(isPlainLine({ text: 'door code 4821#' })).toBe(true);
+    expect(isPlainLine({ text: 'buy milk\ndoor code 4821#' })).toBe(false);
+  });
+
+  it('a link holding the same characters as the value is left as it is', () => {
+    expect(captureSecret({ text: 'door code 1234 https://e.example/p/1234' })?.text).toBe(
+      'door code ••• https://e.example/p/1234',
+    );
+    expect(maskSecrets('door code 1234 https://e.example/p/1234')).toBe(
+      'door code ••• https://e.example/p/1234',
     );
   });
 });
