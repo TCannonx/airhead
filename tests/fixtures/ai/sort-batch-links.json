@@ -49,7 +49,14 @@
         ],
         "actions": [],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       }
     ],
     "digest": null

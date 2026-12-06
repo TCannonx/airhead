@@ -5,7 +5,8 @@ import { z } from 'npm:zod@4.6.7';
  * `nullable` (always present) so the JSON schema stays strict-friendly.
  */
 export const SortedItem = z.object({
-  type: z.enum(['task', 'event', 'reading', 'idea', 'meeting', 'note', 'list_entry']),
+  /** 'fact' (Task 21.2): a quick fact; title is the label, body the value. */
+  type: z.enum(['task', 'event', 'reading', 'idea', 'meeting', 'note', 'list_entry', 'fact']),
   title: z.string(),
   body: z.string().nullable(),
   /** ISO 8601 with offset, e.g. 2026-11-10T15:00:00+00:00 */
@@ -127,12 +128,31 @@ export function readAction(w: ActionWireT): SortActionT {
 export const FollowUp = z.object({
   /** Specific to the note, e.g. "Who are the sandwiches for?". */
   question: z.string(),
-  /** 0 to 4 short quick answers, e.g. ["Family", "Work", "Friends"]. */
+  /** 0 to 3 short quick answers, e.g. ["Family", "Work", "Friends"]. */
   options: z.array(z.string()),
   /** Index of this capture's own item the question is about, or -1 for none. */
   about_item: z.number().int(),
 });
 export type FollowUpT = z.infer<typeof FollowUp>;
+
+/**
+ * What a capture (or note) is about as a whole (Task 21.2): its folder, one
+ * line, when it happened and related existing items. Strings, never null:
+ * '' means none, so the schema's union-parameter count does not grow.
+ */
+export const SortMeta = z.object({
+  /** An existing path from <folders>, e.g. "Work/Clients", or ''. */
+  folder: z.string(),
+  /** A new path ("Work/Clients") only when nothing in <folders> fits, or ''. */
+  new_folder: z.string(),
+  /** One line, at most 80 characters, or ''. */
+  about: z.string(),
+  /** ISO 8601 with offset when the text says when it happened, or ''. */
+  occurred_at: z.string(),
+  /** Up to 5 ids from this capture's <related> list. */
+  related: z.array(z.object({ id: z.string(), reason: z.string(), confidence: z.number() })),
+});
+export type SortMetaT = z.infer<typeof SortMeta>;
 
 /** Results for notes (Task 11.0) carry capture_id "note:<item id>"; no extra schema field. */
 export const NOTE_PREFIX = 'note:';
@@ -150,7 +170,7 @@ export const SortResult = z.object({
        * a Workshop note, so nothing is dropped silently.
        */
       leftover: z.string().nullable(),
-      /** Up to 3 questions when the capture implies more work (Task 12.1); usually none. */
+      /** At most 1 question when the capture implies more work (Tasks 12.1, 21.2); usually none. */
       follow_ups: z.array(FollowUp),
       /** Lasting facts about the person, only from what they typed. */
       proposed_facts: z.array(
@@ -164,6 +184,8 @@ export const SortResult = z.object({
           topics: z.array(z.string()),
         })
         .nullable(),
+      /** Folder, about, when and related items (Task 21.2). */
+      meta: SortMeta,
     }),
   ),
   /** One or two sentences on what this batch noticed (Task 11.0), or null. */
@@ -179,14 +201,15 @@ export type SortAnswerItem = Omit<SortedItemT, 'quote' | 'steps'> & {
   steps?: string[];
 };
 /**
- * What the planner accepts: a sorting answer, digest, leftover, follow_ups and
- * the items' quote and steps optional (older saved answers lack them).
+ * What the planner accepts: a sorting answer, digest, leftover, follow_ups,
+ * meta and the items' quote and steps optional (older saved answers lack them).
  */
 export type SortAnswer = {
-  results: (Omit<SortResultEntry, 'leftover' | 'follow_ups' | 'items'> & {
+  results: (Omit<SortResultEntry, 'leftover' | 'follow_ups' | 'items' | 'meta'> & {
     items: SortAnswerItem[];
     leftover?: string | null;
     follow_ups?: FollowUpT[];
+    meta?: SortMetaT;
   })[];
   digest?: string | null;
 };

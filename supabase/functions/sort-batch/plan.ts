@@ -5,8 +5,12 @@ import {
   type SortAnswer,
   type SortAnswerItem,
   type SortedItemT,
+  type SortMetaT,
 } from '../_shared/schemas/sort.ts';
 import { type ActionContext, type NewItemRef, type PlannedAction, planActions } from './actions.ts';
+import { type FilingMode, type PlannedFolder, resolveFolder } from './folders.ts';
+
+export type { PlannedFolder } from './folders.ts';
 
 /** An event is created straight away only from this confidence up (otherwise a suggestion). */
 export const EVENT_CONFIDENT = 0.8;
@@ -37,6 +41,22 @@ export interface PlanContext {
    * answer is added to the item's details, and at most one more round is asked.
    */
   answers?: Map<string, AnswerContext>;
+  /**
+   * Task 21.2 (all optional; the defaults below keep older callers working):
+   * the person's live user folders (filing targets); the names of smart
+   * folders (never targets); filing settings (default on, 'ask'); related
+   * candidate ids by capture id or "note:<id>" (default none, so every related
+   * id is dropped); the question budget for this batch (default on, no cap);
+   * item and note ids that already had a question; and each capture's existing
+   * items (instant events, rule items, reading items) that share its metadata.
+   */
+  folders?: { id: string; name: string; parent_id: string | null }[];
+  smartNames?: string[];
+  filing?: { enabled: boolean; new_folders: 'ask' | 'auto' };
+  related?: Map<string, Set<string>>;
+  questions?: { enabled: boolean; left: number };
+  askedAbout?: Set<string>;
+  captureItems?: Map<string, { id: string; meta_status: string | null }[]>;
 }
 
 /** What an answer capture answers (Task 12.2). */
@@ -49,11 +69,14 @@ export interface AnswerContext {
   item: { id: string; title: string; body: string | null; updated_at: string } | null;
 }
 
-/** At most this many questions per note, and quick answers per question (Task 12.1). */
-export const MAX_FOLLOW_UPS = 3;
-export const MAX_OPTIONS = 4;
-/** Questions stop after this round: an answer may bring one more, no more (Task 12.2). */
-export const MAX_ROUNDS = 2;
+/** At most one question per capture or note, with at most 3 quick answers (Task 21.2). */
+export const MAX_FOLLOW_UPS = 1;
+export const MAX_OPTIONS = 3;
+/** Questions stop after the first round: an answer is always final (Task 21.2). */
+export const MAX_ROUNDS = 1;
+/** Related items per capture or note, and characters of its "about" line (Task 21.2). */
+export const MAX_RELATED = 5;
+export const ABOUT_MAX = 80;
 /** People and projects mentioned, per capture (Task 14.4). */
 export const MAX_MENTIONS = 5;
 
@@ -93,7 +116,7 @@ export interface PlannedFollowUp {
 const GENERIC_QUESTION =
   /^(?:is there )?(?:anything|something) else\b|^any (?:other|more|further) (?:details|info|information|thoughts)\b|^(?:can|could) you (?:tell me|give) more\b/i;
 
-/** Cleans the model's questions: specific, short, at most 3, at most 4 quick answers each. */
+/** Cleans the model's questions: specific, short, at most `max`, at most 3 quick answers each. */
 export function cleanFollowUps(raw: FollowUpT[] | undefined, max = MAX_FOLLOW_UPS) {
   const out: { question: string; options: string[]; about_item: number }[] = [];
   for (const f of raw ?? []) {
@@ -192,6 +215,38 @@ export interface PlannedItem {
   topic_names: string[];
   confidence: number;
   data: Record<string, unknown>;
+  /** Task 21.2: the capture's folder, when, about line; 'proposed' only when any is set. */
+  folder_id: string | null;
+  occurred_at: string | null;
+  about: string | null;
+  meta_status: 'pending' | 'proposed';
+}
+
+/** A link between two items, written by apply_item_meta (Task 21.2). */
+export interface PlannedLink {
+  /** linkId(user, from, to, kind); '' until withLinkIds (links.ts) fills it. */
+  id: string;
+  from_item_id: string;
+  to_item_id: string;
+  kind: 'related' | 'derived_from';
+  reason: string | null;
+  confidence: number | null;
+}
+
+/**
+ * Metadata for an item that already exists (Task 21.2): a capture's own
+ * pending items, or a note. Applied only where meta_status is not 'confirmed'.
+ * topic_names and mentions are empty for sorting (filled by the backfill only).
+ */
+export interface MetaUpdate {
+  item_id: string;
+  folder_id: string | null;
+  proposed_folder: string | null;
+  occurred_at: string | null;
+  about: string | null;
+  topic_names: string[];
+  mentions: { kind: 'person' | 'project'; name: string }[];
+  meta_status: 'proposed' | 'confirmed';
 }
 
 export interface ReadingUpdate {
@@ -231,6 +286,76 @@ export interface SortPlan {
   workshop: WorkshopRoute[];
   /** Questions about notes that imply more work (Task 12.1). */
   follow_ups: PlannedFollowUp[];
+  /** Folders to create (filing 'auto'), root first (Task 21.2). */
+  new_folders: PlannedFolder[];
+  /** Related and derived_from links (Task 21.2); ids filled by withLinkIds. */
+  links: PlannedLink[];
+  /** Metadata for existing items: a capture's pending items, notes (Task 21.2). */
+  meta_updates: MetaUpdate[];
+}
+
+/** The "about" line: one line, at most 80 characters, or null. */
+export function cleanAbout(raw: string | null | undefined): string | null {
+  const line = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!line) return null;
+  // Counted in code points, so a surrogate pair (an emoji) is never split.
+  const chars = Array.from(line);
+  return chars.length > ABOUT_MAX
+    ? `${chars
+        .slice(0, ABOUT_MAX - 1)
+        .join('')
+        .trimEnd()}…`
+    : line;
+}
+
+/** When it happened: a readable time that is not in the future, as UTC ISO, or null. */
+export function cleanOccurredAt(raw: string | null | undefined, now: Date): string | null {
+  const t = Date.parse((raw ?? '').trim());
+  if (Number.isNaN(t) || t > now.getTime()) return null;
+  return new Date(t).toISOString();
+}
+
+/**
+ * Related items the model picked: only ids from this capture's candidates,
+ * never one of its own items, once each, at most 5.
+ */
+export function cleanRelated(
+  raw: SortMetaT['related'] | undefined,
+  allowed: Set<string> | undefined,
+  own: Set<string>,
+): { id: string; reason: string | null; confidence: number }[] {
+  const out: { id: string; reason: string | null; confidence: number }[] = [];
+  for (const r of raw ?? []) {
+    const id = r.id.trim();
+    if (!allowed?.has(id) || own.has(id) || out.some((o) => o.id === id)) continue;
+    const reason = r.reason.replace(/\s+/g, ' ').trim().slice(0, 200);
+    const confidence = Number.isFinite(r.confidence) ? Math.min(1, Math.max(0, r.confidence)) : 0;
+    out.push({ id, reason: reason || null, confidence });
+    if (out.length >= MAX_RELATED) break;
+  }
+  return out;
+}
+
+/** 00:00 today in the time zone, as UTC ISO: questions are counted per local day. */
+export function localMidnight(now: Date, timeZone: string): string {
+  const parts = (d: Date) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+      .format(d)
+      .replace(', ', 'T');
+  const day = parts(now).slice(0, 10);
+  const guess = Date.parse(`${day}T00:00:00Z`);
+  // The zone's offset at that time (Date.parse of the local wall time as if UTC).
+  const offsetMs = Date.parse(`${parts(new Date(guess))}Z`) - guess;
+  return new Date(guess - offsetMs).toISOString();
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -419,6 +544,136 @@ export function planSort(
   const workshop: WorkshopRoute[] = [];
   const notesToWorkshop = new Set<string>();
   const followUps: PlannedFollowUp[] = [];
+  // Task 21.2: filing, links and metadata for existing items.
+  const filing = ctx.filing ?? { enabled: true, new_folders: 'ask' as const };
+  /** Live user folders plus any planned in this batch, so two captures share a new folder. */
+  const knownFolders: { id: string; name: string; parent_id: string | null }[] = [
+    ...(ctx.folders ?? []),
+  ];
+  const newFolders: PlannedFolder[] = [];
+  const plannedLinks: PlannedLink[] = [];
+  const metaUpdates: MetaUpdate[] = [];
+  // Questions (Task 21.2): one per capture or note, within the day's budget,
+  // never about an item or note that already had one.
+  const questions = ctx.questions ?? { enabled: true, left: Number.POSITIVE_INFINITY };
+  let questionsLeft = questions.enabled ? Math.max(0, questions.left) : 0;
+  const askedAbout = new Set(ctx.askedAbout ?? []);
+
+  /** The model's meta for one result, with Airhead's rules applied (Task 21.2). */
+  const metaOf = (
+    meta: SortMetaT | undefined,
+    key: string,
+    own: Set<string>,
+    untrusted: boolean,
+  ) => {
+    if (!meta) return null;
+    // A saved web page may propose a folder, never create one.
+    const mode: FilingMode = !filing.enabled
+      ? 'off'
+      : untrusted
+        ? 'ask'
+        : filing.new_folders === 'auto'
+          ? 'auto'
+          : 'ask';
+    const where = resolveFolder(meta, knownFolders, ctx.smartNames ?? [], mode);
+    for (const f of where.new_folders) {
+      knownFolders.push(f);
+      newFolders.push(f);
+    }
+    const about = cleanAbout(meta.about);
+    const occurred_at = cleanOccurredAt(meta.occurred_at, ctx.now);
+    const related = cleanRelated(meta.related, ctx.related?.get(key), own);
+    // Stamped 'proposed' only when there is something to show (I25).
+    const any = !!(
+      where.folder_id ||
+      where.proposed_folder ||
+      about ||
+      occurred_at ||
+      related.length
+    );
+    return any ? { ...where, about, occurred_at, related } : null;
+  };
+
+  const relatedLinks = (
+    from: string[],
+    related: { id: string; reason: string | null; confidence: number }[],
+  ) => {
+    for (const f of from)
+      for (const r of related)
+        plannedLinks.push({
+          id: '',
+          from_item_id: f,
+          to_item_id: r.id,
+          kind: 'related',
+          reason: r.reason,
+          confidence: r.confidence,
+        });
+  };
+
+  /**
+   * A capture's meta goes on all its items: the new ones (in their insert) and
+   * the ones it already has that are not confirmed (instant event, rule items,
+   * reading item). The first of them is linked to the related items.
+   */
+  const fileCapture = (r: SortAnswer['results'][number], captureId: string, untrusted: boolean) => {
+    const existing = ctx.captureItems?.get(captureId) ?? [];
+    const mine = items.filter((p) => p.capture_id === captureId);
+    const own = new Set([...existing.map((x) => x.id), ...mine.map((p) => p.id)]);
+    const m = metaOf(r.meta, captureId, own, untrusted);
+    if (!m) return;
+    for (const p of mine) {
+      p.folder_id = m.folder_id;
+      p.about = m.about;
+      p.occurred_at = m.occurred_at;
+      p.meta_status = 'proposed';
+      if (m.proposed_folder) p.data.proposed_folder = m.proposed_folder;
+    }
+    const open = existing.filter((x) => x.meta_status !== 'confirmed');
+    for (const x of open)
+      metaUpdates.push({
+        item_id: x.id,
+        folder_id: m.folder_id,
+        proposed_folder: m.proposed_folder,
+        occurred_at: m.occurred_at,
+        about: m.about,
+        topic_names: [],
+        mentions: [],
+        meta_status: 'proposed',
+      });
+    // One source per capture: its first new item, else its first existing one.
+    const from = mine[0]?.id ?? open[0]?.id;
+    if (from) relatedLinks([from], m.related);
+  };
+
+  /**
+   * A note's meta updates the note itself (Task 21.2); every item found in it
+   * gets a derived_from link to it (from = the item, to = the note).
+   */
+  const fileNote = (r: SortAnswer['results'][number], noteId: string) => {
+    const found = items.filter((p) => p.note_id === noteId);
+    for (const p of found)
+      plannedLinks.push({
+        id: '',
+        from_item_id: p.id,
+        to_item_id: noteId,
+        kind: 'derived_from',
+        reason: null,
+        confidence: null,
+      });
+    const m = metaOf(r.meta, r.capture_id, new Set([noteId, ...found.map((p) => p.id)]), false);
+    if (!m) return;
+    metaUpdates.push({
+      item_id: noteId,
+      folder_id: m.folder_id,
+      proposed_folder: m.proposed_folder,
+      occurred_at: m.occurred_at,
+      about: m.about,
+      topic_names: [],
+      mentions: [],
+      meta_status: 'proposed',
+    });
+    relatedLinks([noteId], m.related);
+  };
 
   /**
    * A planning task is due before the first occurrence of the event it came
@@ -437,9 +692,10 @@ export function planSort(
   };
 
   /**
-   * The questions for one result (Task 12.1): at most 3, about one of its own
-   * items (or the first non-planning one). An answer may bring one more, about
-   * the same item, and only up to MAX_ROUNDS (Task 12.2).
+   * The question for one result (Tasks 12.1, 21.2): at most one, about one of
+   * its own items (or the first non-planning one), within the day's budget and
+   * never about an item or note already asked about. An answer never brings
+   * another round (MAX_ROUNDS = 1).
    */
   const ask = (
     r: SortAnswer['results'][number],
@@ -448,7 +704,8 @@ export function planSort(
     answer?: AnswerContext,
   ) => {
     const round = answer ? answer.round + 1 : 1;
-    if (round > MAX_ROUNDS) return;
+    if (round > MAX_ROUNDS || questionsLeft <= 0) return;
+    if (owner.note_id && askedAbout.has(owner.note_id)) return;
     // A clear instruction that became an action needs no questions (Task 12.4):
     // only a note that implies more work (a planning task) may ask beside one.
     const planning = refs.some((x) => (x as Partial<PlannedItem> | undefined)?.data?.planning);
@@ -458,17 +715,27 @@ export function planSort(
       refs.find((x) => x && !(x as Partial<PlannedItem>).data?.planning)?.id ??
       refs.find((x) => x)?.id ??
       null;
-    for (const f of cleanFollowUps(r.follow_ups, answer ? 1 : MAX_FOLLOW_UPS)) {
+    let asked = 0;
+    // Every clean question is looked at, so one about an item already asked
+    // about gives way to the next; only MAX_FOLLOW_UPS are kept.
+    for (const f of cleanFollowUps(r.follow_ups, Number.POSITIVE_INFINITY)) {
+      if (asked >= MAX_FOLLOW_UPS || questionsLeft <= 0) break;
       // A further question stays in the thread: about the item first asked about.
       const ref = answer?.item ? answer.item : f.about_item >= 0 ? refs[f.about_item] : undefined;
+      const itemId = ref?.id ?? fallback;
+      if (itemId && askedAbout.has(itemId)) continue;
       followUps.push({
         id: crypto.randomUUID(),
         ...owner,
-        item_id: ref?.id ?? fallback,
+        item_id: itemId,
         question: f.question,
         options: f.options,
         round,
       });
+      asked += 1;
+      questionsLeft -= 1;
+      if (itemId) askedAbout.add(itemId);
+      if (owner.note_id) askedAbout.add(owner.note_id);
     }
   };
 
@@ -516,6 +783,10 @@ export function planSort(
       topic_names: [],
       confidence: 1,
       data: { workshop: true, workshop_from: reason },
+      folder_id: null,
+      occurred_at: null,
+      about: null,
+      meta_status: 'pending',
     });
     workshop.push({ capture_id: captureId, item_id: id, reason });
   };
@@ -584,14 +855,24 @@ export function planSort(
     const topics = cleanTopics(it.topics);
     noteTopics(topics);
 
+    // A quick fact (Task 21.2): the title is the label, the body the value.
+    const fact = it.type === 'fact';
+    if (fact) {
+      data.value = (it.body ?? '').trim();
+      data.secret = false;
+      data.uses = 0;
+    }
+
     return {
       id: crypto.randomUUID(),
       capture_id: captureId,
       type: it.type,
       title: it.title.trim().replace(/\.$/, '') || '(untitled)',
-      body: steps.length
-        ? [it.body?.trim(), checklistBody(steps)].filter(Boolean).join('\n\n')
-        : it.body?.trim() || null,
+      body: fact
+        ? null
+        : steps.length
+          ? [it.body?.trim(), checklistBody(steps)].filter(Boolean).join('\n\n')
+          : it.body?.trim() || null,
       status: itemStatus,
       start_at: start,
       end_at: iso(it.end_at),
@@ -608,6 +889,10 @@ export function planSort(
       topic_names: topics,
       confidence,
       data,
+      folder_id: null,
+      occurred_at: null,
+      about: null,
+      meta_status: 'pending',
     };
   };
 
@@ -655,6 +940,7 @@ export function planSort(
         items.filter((p) => p.note_id === noteId),
       );
       ask(r, refs, { capture_id: null, note_id: noteId });
+      fileNote(r, noteId);
       keepFacts(r, null);
       // Words to plan that fit no item: the note itself goes to the Workshop (Task 11.2).
       if ((r.leftover ?? '').trim()) notesToWorkshop.add(noteId);
@@ -746,6 +1032,7 @@ export function planSort(
     }
 
     if (isLink) {
+      fileCapture(r, r.capture_id, true);
       if (r.link_summary) {
         const topics = cleanTopics(r.link_summary.topics);
         noteTopics(topics);
@@ -796,6 +1083,7 @@ export function planSort(
         toWorkshop(r.capture_id, leftover, 'leftover');
       }
       ask(r, refs, { capture_id: r.capture_id }, answer);
+      fileCapture(r, r.capture_id, false);
       status.set(r.capture_id, review ? 'needs_review' : 'sorted');
       // Facts are learned only from what the person typed, never from page text.
       keepFacts(r, r.capture_id);
@@ -831,5 +1119,8 @@ export function planSort(
     ),
     workshop,
     follow_ups: followUps,
+    new_folders: newFolders,
+    links: plannedLinks,
+    meta_updates: metaUpdates,
   };
 }

@@ -723,7 +723,7 @@ Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Su
 Folders, quick facts (secret values never sent to AI), metadata columns, item_links, sorting that fills them, Library, the note page, and the one-off backfill of existing items as confirmed (spec 5.5, 5.6, 6, 7). Plan: `docs/superpowers/plans/2026-12-06-stage-3-second-brain-data.md`.
 
 - [x] **21.1 Folders, links and metadata columns.** `folders` and `item_links` tables, `folder_id` / `occurred_at` / `about` / `meta_status` on items, the `fact` type, seeded folders, Dexie v16.
-- [ ] **21.2 Sorting fills metadata, links and the one question.** Folder, about, When and up to 5 related links per capture; new folders ask first; one question per item, 3 a day.
+- [x] **21.2 Sorting fills metadata, links and the one question.** Folder, about, When and up to 5 related links per capture; new folders ask first; one question per item, 3 a day.
 - [ ] **21.3 Secret facts never reach the AI.** "door code 4821#" becomes a secret fact on the device; only the label is sorted or embedded.
 - [ ] **21.4 Library with folders and Recent.** Folder list with counts and subfolders, New folder, Recent; the full item list moves to `/library/all`.
 - [ ] **21.5 Quick facts in Library, search and Ask.** The 4 most used tiles (tap copies, secret ones masked), All facts, fact cards in search and Ask.

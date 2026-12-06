@@ -1,6 +1,6 @@
-import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
+import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
-import { noAI, USER_A, usage } from '../_shared/testing.ts';
+import { fakeAI, noAI, USER_A, usage } from '../_shared/testing.ts';
 import type { UsageStore } from '../_shared/ai.ts';
 import { BATCH_SIZE, runSortBatch } from './run.ts';
 
@@ -97,3 +97,255 @@ Deno.test('sort-batch: nothing claimed means nothing to release', async () => {
     [],
   );
 });
+
+// Task 21.2: folders, related candidates and the question budget reach the
+// prompt and the plan. Every table read is answered by `table`, from the
+// methods the query called; rpc calls by `rpcs`.
+type Call = [string, unknown[]];
+function scriptedDb(opts: {
+  rpcs: Record<string, (args: Record<string, unknown>) => unknown>;
+  table: (table: string, calls: Call[]) => unknown;
+  single?: (table: string) => unknown;
+  /** A read that fails: the error message, or null. */
+  errors?: (table: string, calls: Call[]) => string | null;
+}) {
+  const chains: { table: string; calls: Call[] }[] = [];
+  const rpcCalls: [string, Record<string, unknown>][] = [];
+  const db = {
+    from: (table: string) => {
+      const rec = { table, calls: [] as Call[] };
+      chains.push(rec);
+      const chain: unknown = new Proxy(() => chain, {
+        get: (_t, prop) =>
+          prop === 'then'
+            ? (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) =>
+                Promise.resolve(
+                  opts.errors?.(table, rec.calls)
+                    ? { data: null, error: { message: opts.errors(table, rec.calls) } }
+                    : { data: opts.table(table, rec.calls), error: null },
+                ).then(ok, bad)
+            : prop === 'maybeSingle'
+              ? () => Promise.resolve({ data: opts.single?.(table) ?? null, error: null })
+              : (...args: unknown[]) => {
+                  rec.calls.push([String(prop), args]);
+                  return chain;
+                },
+      });
+      return chain;
+    },
+    rpc: (name: string, args: Record<string, unknown>) => {
+      rpcCalls.push([name, args]);
+      const handler = opts.rpcs[name];
+      return Promise.resolve(handler ? handler(args) : { data: [], error: null });
+    },
+  } as unknown as SupabaseClient;
+  return { db, chains, rpcCalls };
+}
+
+const has = (calls: Call[], method: string, ...args: unknown[]) =>
+  calls.some(([m, a]) => m === method && args.every((x, i) => a[i] === x));
+
+const sortResult = (capture_id: string, o: Record<string, unknown> = {}) => ({
+  capture_id,
+  items: [
+    {
+      type: 'task',
+      title: 'Plan it',
+      body: null,
+      start_at: null,
+      end_at: null,
+      all_day: false,
+      due_at: null,
+      rrule: null,
+      list_name: null,
+      topics: [],
+      confidence: 0.9,
+      suggest_workshop: false,
+      related_idea_title: null,
+      quote: '',
+      steps: ['One', 'Two'],
+      mentions: [],
+    },
+  ],
+  actions: [],
+  leftover: null,
+  follow_ups: [{ question: 'Who is it for?', options: ['Me'], about_item: 0 }],
+  proposed_facts: [],
+  link_summary: null,
+  meta: { folder: '', new_folder: '', about: '', occurred_at: '', related: [] },
+  ...o,
+});
+
+const WORK_F = 'f0000000-0000-4000-8000-000000000a01';
+const BOILER_ITEM = 'e0000000-0000-4000-8000-000000000a01';
+
+Deno.test(
+  'the prompt lists user folders as paths and each capture’s candidates (Task 21.2)',
+  async () => {
+    const x = scriptedDb({
+      rpcs: {
+        claim_captures_for_sort: () => ({
+          data: [{ id: 'c1', text: 'the boiler is noisy again', url: null, payload: {} }],
+          error: null,
+        }),
+        hybrid_search_for: () => ({ data: [{ item_id: BOILER_ITEM }], error: null }),
+        apply_sort_batch: () => ({
+          data: { items: 1, captures: 1, links: 0, actions: 0 },
+          error: null,
+        }),
+      },
+      table: (table, calls) => {
+        if (table === 'folders')
+          return [
+            { id: WORK_F, name: 'Work', parent_id: null, kind: 'user' },
+            { id: 'f2', name: 'Clients', parent_id: WORK_F, kind: 'user' },
+            { id: 'f3', name: 'Ideas', parent_id: null, kind: 'smart' },
+          ];
+        if (table === 'items' && has(calls, 'in', 'id'))
+          return [
+            {
+              id: BOILER_ITEM,
+              type: 'task',
+              title: 'Boiler service',
+              created_at: '2026-10-01T09:00:00Z',
+            },
+          ];
+        return [];
+      },
+    });
+    const ai = fakeAI({
+      results: [
+        sortResult('c1', {
+          follow_ups: [],
+          meta: {
+            folder: 'Work/Clients',
+            new_folder: '',
+            about: '',
+            occurred_at: '',
+            related: [{ id: BOILER_ITEM, reason: 'Same boiler', confidence: 0.8 }],
+          },
+        }),
+      ],
+      digest: null,
+    });
+    const out = await runSortBatch({ db: x.db, ai: ai.ai, store: usage }, USER_A, false);
+    assertEquals(out.ok, true);
+    const content = (ai.calls[0]!.messages as { content: string }[])[0]!.content;
+    assert(content.includes('<folders>\nWork\nWork/Clients\n</folders>'), content);
+    assert(!content.includes('Ideas\n'), 'smart folders are not filing targets');
+    assert(
+      content.includes(`<related for="c1">\n- ${BOILER_ITEM} | task | Boiler service\n</related>`),
+      content,
+    );
+    // The plan files the capture and links its item with a deterministic id.
+    const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+      items: { folder_id: string; meta_status: string }[];
+      links: { id: string; to_item_id: string }[];
+    };
+    assertEquals([plan.items[0]!.folder_id, plan.items[0]!.meta_status], ['f2', 'proposed']);
+    assertEquals(plan.links.length, 1);
+    assertEquals(plan.links[0]!.to_item_id, BOILER_ITEM);
+    assert(/^[0-9a-f-]{36}$/.test(plan.links[0]!.id));
+  },
+);
+
+Deno.test('questions asked today are counted from local midnight (Task 21.2)', async () => {
+  const x = scriptedDb({
+    rpcs: {
+      claim_captures_for_sort: () => ({
+        data: [
+          { id: 'c1', text: 'need to sort out the party', url: null, payload: {} },
+          { id: 'c2', text: 'need to sort out the trip', url: null, payload: {} },
+        ],
+        error: null,
+      }),
+      apply_sort_batch: () => ({
+        data: { items: 2, captures: 2, links: 0, actions: 0 },
+        error: null,
+      }),
+    },
+    // Two first-round questions were already asked today.
+    table: (table, calls) =>
+      table === 'follow_ups' && has(calls, 'eq', 'round', 1) ? [{ id: 'q1' }, { id: 'q2' }] : [],
+    single: (table) =>
+      table === 'settings'
+        ? { data: { time_zone: 'America/New_York', questions: { enabled: true, daily_cap: 3 } } }
+        : null,
+  });
+  const ai = fakeAI({ results: [sortResult('c1'), sortResult('c2')], digest: null });
+  // 22:00 on 5 December in New York: the local day began at 05:00 UTC that day.
+  await runSortBatch(
+    { db: x.db, ai: ai.ai, store: usage, now: new Date('2026-12-06T03:00:00Z') },
+    USER_A,
+    false,
+  );
+  const today = x.chains.find((c) => c.table === 'follow_ups' && has(c.calls, 'eq', 'round', 1))!;
+  assert(has(today.calls, 'gte', 'created_at', '2026-12-05T05:00:00.000Z'), JSON.stringify(today));
+  const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+    follow_ups: { capture_id: string }[];
+  };
+  assertEquals(
+    plan.follow_ups.map((f) => f.capture_id),
+    ['c1'],
+  );
+});
+
+Deno.test(
+  'a failed read: no folders means filing off, no count or items means no questions',
+  async () => {
+    const run = async (failing: (table: string, calls: Call[]) => boolean) => {
+      const x = scriptedDb({
+        rpcs: {
+          claim_captures_for_sort: () => ({
+            data: [{ id: 'c1', text: 'need to sort out the party', url: null, payload: {} }],
+            error: null,
+          }),
+          apply_sort_batch: () => ({
+            data: { items: 1, captures: 1, links: 0, actions: 0 },
+            error: null,
+          }),
+        },
+        table: (table) =>
+          table === 'folders' ? [{ id: WORK_F, name: 'Work', parent_id: null, kind: 'user' }] : [],
+        errors: (table, calls) => (failing(table, calls) ? 'boom' : null),
+      });
+      const ai = fakeAI({
+        results: [
+          sortResult('c1', {
+            meta: { folder: 'Work', new_folder: '', about: '', occurred_at: '', related: [] },
+          }),
+        ],
+        digest: null,
+      });
+      const warn = console.warn;
+      const warned: string[] = [];
+      console.warn = (m: string) => warned.push(m);
+      try {
+        await runSortBatch({ db: x.db, ai: ai.ai, store: usage }, USER_A, false);
+      } finally {
+        console.warn = warn;
+      }
+      const content = (ai.calls[0]!.messages as { content: string }[])[0]!.content;
+      const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+        items: { folder_id: string | null }[];
+        follow_ups: unknown[];
+      };
+      return { content, plan, warned };
+    };
+
+    const ok = await run(() => false);
+    assertEquals([ok.plan.items[0]!.folder_id, ok.plan.follow_ups.length], [WORK_F, 1]);
+
+    const noFolders = await run((t) => t === 'folders');
+    assert(!noFolders.content.includes('<folders>'));
+    assertEquals(noFolders.plan.items[0]!.folder_id, null);
+    assertEquals(noFolders.warned, ['sort-batch: could not load folders: boom']);
+
+    const noCount = await run((t, c) => t === 'follow_ups' && has(c, 'eq', 'round', 1));
+    assertEquals(noCount.plan.follow_ups, []);
+
+    const noItems = await run((t, c) => t === 'items' && has(c, 'in', 'capture_id'));
+    assertEquals(noItems.plan.follow_ups, []);
+    assertEquals(noItems.plan.items[0]!.folder_id, WORK_F);
+  },
+);

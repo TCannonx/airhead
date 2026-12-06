@@ -1,15 +1,26 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { type AIClient, callAI, type UsageStore } from '../_shared/ai.ts';
-import { buildSortMessage, SORT_BATCH_SYSTEM } from '../_shared/prompts/sort-batch.v8.ts';
+import { buildSortMessage, SORT_BATCH_SYSTEM } from '../_shared/prompts/sort-batch.v9.ts';
 import { buildProfile, type FactRow } from '../_shared/memory.ts';
 import { relevantFacts, withRelevant } from '../_shared/relevant.ts';
 import { SortResult } from '../_shared/schemas/sort.ts';
 import { leaveYearFor } from '../_shared/leave/engine.ts';
 import { readWork } from '../_shared/leave/work.ts';
+import { readFiling, readQuestions } from '../_shared/brain/brainSettings.ts';
+import { supabaseHistoryStore } from '../_shared/history/store.ts';
 import { type ActionContext, type BookingRow, type ItemRow } from './actions.ts';
 import { type CandidateRow, pickCandidates } from './candidates.ts';
+import { folderPaths } from './folders.ts';
+import { withLinkIds } from './links.ts';
 import { type NoteRow, noteForSorting, NOTES_PER_BATCH } from './notes.ts';
-import { type AnswerContext, type InstantRow, MAX_ROUNDS, planSort } from './plan.ts';
+import {
+  type AnswerContext,
+  type InstantRow,
+  localMidnight,
+  MAX_ROUNDS,
+  planSort,
+} from './plan.ts';
+import { type CandidateItem, relatedCandidates } from './related.ts';
 
 export const BATCH_SIZE = 20;
 /** A full batch with steps, quotes and questions can pass 8,000 output tokens (seen 2026-11-09). */
@@ -189,6 +200,12 @@ async function sortClaimed(
     ((settings.data?.data as { time_zone?: string } | undefined)?.time_zone as string) ||
     'Europe/Dublin';
   const settingsData = (settings.data?.data ?? {}) as Record<string, unknown>;
+
+  // Second-brain metadata (Task 21.2): folders, questions, related candidates.
+  const brain = await loadBrain(deps, userId, now, timeZone, settingsData, {
+    captures: [...batch, ...links].map((c) => ({ id: c.id, text: c.text ?? c.url ?? '' })),
+    notes,
+  });
   const workRaw =
     settingsData.work && typeof settingsData.work === 'object' && !Array.isArray(settingsData.work)
       ? (settingsData.work as Record<string, unknown>)
@@ -229,6 +246,8 @@ async function sortClaimed(
       to: c.to_value,
     })),
     candidates,
+    folders: brain.filing.enabled ? folderPaths(brain.userFolders) : undefined,
+    related: brain.candidates,
     leave: (() => {
       const work = readWork({ work: workRaw });
       const year = leaveYearFor(actx.today, work);
@@ -297,6 +316,7 @@ async function sortClaimed(
                     ? {
                         question: answer.question,
                         about: answer.about,
+                        // Always final now (MAX_ROUNDS = 1, Task 21.2).
                         final: answer.round >= MAX_ROUNDS,
                       }
                     : null,
@@ -352,13 +372,23 @@ async function sortClaimed(
       // What the batch cannot place is kept as a Workshop note (Task 11.2).
       texts: new Map(batch.map((c) => [c.id, c.text ?? c.url ?? ''])),
       answers,
+      folders: brain.userFolders,
+      smartNames: brain.smartNames,
+      filing: brain.filing,
+      related: new Map(
+        [...brain.candidates].map(([key, list]) => [key, new Set(list.map((c) => c.id))]),
+      ),
+      questions: brain.questions,
+      askedAbout: brain.askedAbout,
+      captureItems: brain.captureItems,
     },
     links.map((c) => c.id),
     actx,
   );
+  // Link ids are deterministic (linkId), so a link proposed again hits the same row.
   const { data: applied, error: applyError } = await db.rpc('apply_sort_batch', {
     p_user_id: userId,
-    p_plan: plan,
+    p_plan: await withLinkIds(plan, userId),
   });
   if (applyError) throw new Error(`apply: ${applyError.message}`);
 
@@ -397,6 +427,157 @@ async function sortClaimed(
     message: `${parts.join(', ')}.`,
     sorted: counts.captures,
     items: counts.items,
+  };
+}
+
+/** What sorting needs for second-brain metadata (Task 21.2). */
+interface BrainContext {
+  userFolders: { id: string; name: string; parent_id: string | null }[];
+  smartNames: string[];
+  filing: { enabled: boolean; new_folders: 'ask' | 'auto' };
+  questions: { enabled: boolean; left: number };
+  askedAbout: Set<string>;
+  captureItems: Map<string, { id: string; meta_status: string | null }[]>;
+  candidates: Map<string, CandidateItem[]>;
+}
+
+/**
+ * Loads the batch's second-brain context (Task 21.2): live folders (user ones
+ * are targets, smart names never), the filing and question settings, the
+ * questions already asked since local midnight (first round only), the items
+ * and notes that already had a question, each capture's existing items, and
+ * related candidates from the hybrid search (keyword-only without embed).
+ */
+async function loadBrain(
+  deps: SortDeps,
+  userId: string,
+  now: Date,
+  timeZone: string,
+  settingsData: Record<string, unknown>,
+  batch: {
+    captures: { id: string; text: string }[];
+    notes: { id: string; title: string; text: string }[];
+  },
+): Promise<BrainContext> {
+  const { db } = deps;
+  const filing = readFiling(settingsData);
+  const questionSettings = readQuestions(settingsData);
+  const captureIds = batch.captures.map((c) => c.id);
+  const noteIds = batch.notes.map((n) => n.id);
+  const [folderRows, todayRows, itemRows] = await Promise.all([
+    db
+      .from('folders')
+      .select('id, name, parent_id, kind')
+      .eq('user_id', userId)
+      .is('deleted_at', null),
+    db
+      .from('follow_ups')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('round', 1)
+      .gte('created_at', localMidnight(now, timeZone))
+      .limit(100),
+    captureIds.length
+      ? db
+          .from('items')
+          .select('id, capture_id, meta_status')
+          .eq('user_id', userId)
+          .in('capture_id', captureIds)
+          .is('deleted_at', null)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  // A failed read never fails sorting, but it never guesses either: no folders
+  // means filing is off this batch; an unknown count or unknown items mean no
+  // questions this batch (the cap or "never ask twice" cannot be checked).
+  const failed = (what: string, error: { message: string } | null | undefined) => {
+    if (error) console.warn(`sort-batch: could not load ${what}: ${error.message}`);
+    return !!error;
+  };
+  const foldersFailed = failed('folders', folderRows.error);
+  const countFailed = failed('questions asked today', todayRows.error);
+  const itemsFailed = failed('the captures’ items', itemRows.error);
+  const folders = (foldersFailed ? [] : (folderRows.data ?? [])) as {
+    id: string;
+    name: string;
+    parent_id: string | null;
+    kind: string;
+  }[];
+  const captureItems = new Map<string, { id: string; meta_status: string | null }[]>();
+  for (const r of (itemRows.data ?? []) as {
+    id: string;
+    capture_id: string;
+    meta_status: string | null;
+  }[]) {
+    const list = captureItems.get(r.capture_id) ?? [];
+    list.push({ id: r.id, meta_status: r.meta_status });
+    captureItems.set(r.capture_id, list);
+  }
+  const ownIds = [...captureItems.values()].flat().map((x) => x.id);
+
+  // Never ask twice about the same item or note.
+  const askedAbout = new Set<string>();
+  const [byItem, byNote] = await Promise.all([
+    ownIds.length
+      ? db.from('follow_ups').select('item_id').eq('user_id', userId).in('item_id', ownIds)
+      : Promise.resolve({ data: [], error: null }),
+    noteIds.length
+      ? db.from('follow_ups').select('note_id').eq('user_id', userId).in('note_id', noteIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  const askedFailed =
+    failed('earlier questions about items', byItem.error) ||
+    failed('earlier questions about notes', byNote.error);
+  for (const r of (byItem.data ?? []) as { item_id: string | null }[])
+    if (r.item_id) askedAbout.add(r.item_id);
+  for (const r of (byNote.data ?? []) as { note_id: string | null }[])
+    if (r.note_id) askedAbout.add(r.note_id);
+
+  // Related candidates through the history store's hybrid search (I20).
+  let candidates = new Map<string, CandidateItem[]>();
+  try {
+    const history = supabaseHistoryStore(db);
+    candidates = await relatedCandidates(
+      {
+        search: async (text) => {
+          const embedding = deps.embed ? await deps.embed(text).catch(() => null) : null;
+          return (await history.search(userId, text, embedding, 10)).map((item_id) => ({
+            item_id,
+          }));
+        },
+        items: async (ids) =>
+          (await history.items(userId, ids)).map((r) => ({
+            id: r.id,
+            type: r.type,
+            title: r.title,
+            created_at: r.created_at,
+          })),
+      },
+      new Map([
+        ...batch.captures.map((c) => [c.id, c.text] as [string, string]),
+        ...batch.notes.map((n) => [`note:${n.id}`, `${n.title}\n${n.text}`] as [string, string]),
+      ]),
+      new Set([...ownIds, ...noteIds]),
+    );
+  } catch {
+    // Related items are a nicety: sorting goes on without them.
+  }
+
+  return {
+    userFolders: folders
+      .filter((f) => f.kind === 'user')
+      .map((f) => ({ id: f.id, name: f.name, parent_id: f.parent_id })),
+    smartNames: folders.filter((f) => f.kind === 'smart').map((f) => f.name),
+    filing: foldersFailed ? { ...filing, enabled: false } : filing,
+    questions: {
+      enabled: questionSettings.enabled,
+      left:
+        countFailed || itemsFailed || askedFailed
+          ? 0
+          : Math.max(0, questionSettings.daily_cap - (todayRows.data ?? []).length),
+    },
+    askedAbout,
+    captureItems,
+    candidates,
   };
 }
 
