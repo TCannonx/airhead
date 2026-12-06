@@ -16,7 +16,7 @@ const COST = { small: '≈ €0.002', large: '≈ €0.01' } as const;
 /**
  * Ask Airhead (Task 7.10): a question about everything saved, answered from
  * the closest passages with citations that open the source. Online only;
- * regular search works offline.
+ * Library search works offline.
  */
 export default function AskPanel() {
   const db = useDb();
@@ -78,7 +78,7 @@ export default function AskPanel() {
         <span>
           {online
             ? `One AI call, ${COST[model]}.`
-            : 'Ask Airhead needs a connection — search below works offline.'}
+            : 'Ask Airhead needs a connection. Library search works offline.'}
         </span>
         <label>
           Answer with{' '}

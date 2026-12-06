@@ -36,3 +36,15 @@ export async function openSuggestions(page: Page): Promise<void> {
   });
   await expect(page.getByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
 }
+
+/**
+ * Opens Done by Airhead (Task 20.4): what AI sorting applied this week, each
+ * with Undo. Without reloading, so a running Sort now carries on.
+ */
+export async function openDone(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/suggestions/done');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { level: 1, name: 'Done by Airhead' })).toBeVisible();
+}

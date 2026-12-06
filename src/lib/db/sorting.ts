@@ -1,22 +1,12 @@
-import type { Item, ItemType } from '../schemas/records';
-import { baseRecord, newItem, save, update } from './repository';
+import type { Capture, Item, ItemType } from '../schemas/records';
+import { dismissSuggestion } from './events';
+import { baseRecord, newItem, save, softDelete, update } from './repository';
 import type { AirheadDb } from './db';
 import { disableRuleForCapture } from './memory';
 
 export const TRASH_DAYS = 30;
 
-export const TYPE_LABELS: Record<ItemType, string> = {
-  task: 'Task',
-  event: 'Event',
-  reading: 'Reading',
-  idea: 'Idea',
-  meeting: 'Meeting',
-  note: 'Note',
-  list_entry: 'List entry',
-};
-
-/** Types offered when sorting by hand (list entries come with lists in Phase 3). */
-export const SORTABLE_TYPES: ItemType[] = ['task', 'event', 'reading', 'idea', 'meeting', 'note'];
+export { INBOX_WAITING, isInboxSuggestion, SORTABLE_TYPES, TYPE_LABELS } from '../sorting/labels';
 
 const capitalise = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -27,7 +17,7 @@ async function recordCorrection(
   from: Record<string, unknown>,
   to: Record<string, unknown>,
 ) {
-  await save(db, 'corrections', {
+  return save(db, 'corrections', {
     ...baseRecord(userId),
     capture_id: captureId,
     from_value: from,
@@ -135,13 +125,18 @@ export async function resolveSuggestion(
   if (!item) return;
   // One write: never a re-typed item that still reads as unsure.
   await changeItemType(db, userId, itemId, type, { status: 'open' });
-  if (!item.capture_id) return;
+  await settleCapture(db, item.capture_id);
+}
+
+/** A capture in review counts as sorted once none of its items is unsure any more. */
+async function settleCapture(db: AirheadDb, captureId: string | null): Promise<void> {
+  if (!captureId) return;
   const stillUnsure = await db.items
     .where('capture_id')
-    .equals(item.capture_id)
+    .equals(captureId)
     .filter((i) => i.status === 'suggested' && !i.deleted_at)
     .count();
-  const capture = await db.captures.get(item.capture_id);
+  const capture = await db.captures.get(captureId);
   if (stillUnsure === 0 && capture?.status === 'needs_review') {
     await update(db, 'captures', capture.id, {
       status: 'sorted',
@@ -150,9 +145,56 @@ export async function resolveSuggestion(
   }
 }
 
-/** Unsure items waiting for a tap in the Inbox (date suggestions live on Today). */
-export const isInboxSuggestion = (i: Item) =>
-  i.status === 'suggested' && !i.deleted_at && i.type !== 'event';
+/** What Undo needs after a dismissed suggestion. */
+export interface DroppedSuggestion {
+  itemId: string;
+  correctionId: string;
+  captureId: string | null;
+  /** The capture as it was, when dismissing changed it. */
+  capture: { status: Capture['status']; sorted_at: string | null } | null;
+}
 
-/** Captures still waiting for sorting (needs_review ones show as suggestions instead). */
-export const INBOX_WAITING = new Set(['unsorted', 'failed']);
+/**
+ * Dismisses a suggestion card's item (Task 20.4): an unsure item or a
+ * suggested event is dropped and recorded as a correction (so sorting learns
+ * and learn_rules never treats it as a confirmed pick), and its capture is
+ * settled. Returns what Undo needs, or null when it was no longer suggested.
+ */
+export async function dropSuggestion(
+  db: AirheadDb,
+  userId: string,
+  itemId: string,
+): Promise<DroppedSuggestion | null> {
+  const item = await db.items.get(itemId);
+  if (!item || item.status !== 'suggested' || item.deleted_at) return null;
+  const before = item.capture_id ? await db.captures.get(item.capture_id) : undefined;
+  if (item.type === 'event') await dismissSuggestion(db, itemId);
+  else {
+    await update(db, 'items', itemId, { status: 'dropped' });
+    await settleCapture(db, item.capture_id);
+  }
+  const correction = await recordCorrection(
+    db,
+    userId,
+    item.capture_id,
+    { type: item.type, title: item.title },
+    { dismissed: true, reason: 'not wanted' },
+  );
+  const after = item.capture_id ? await db.captures.get(item.capture_id) : undefined;
+  return {
+    itemId,
+    correctionId: correction.id,
+    captureId: item.capture_id,
+    capture:
+      before && after && before.status !== after.status
+        ? { status: before.status, sorted_at: before.sorted_at }
+        : null,
+  };
+}
+
+/** Undoes a dismissal: the item is suggested again, the correction goes, the capture is back in review. */
+export async function undoDropSuggestion(db: AirheadDb, d: DroppedSuggestion): Promise<void> {
+  await update(db, 'items', d.itemId, { status: 'suggested' });
+  await softDelete(db, 'corrections', d.correctionId);
+  if (d.captureId && d.capture) await update(db, 'captures', d.captureId, d.capture);
+}

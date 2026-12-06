@@ -83,7 +83,7 @@ describe('Ask Airhead (Task 7.10)', () => {
   it('offline it points to search; local mode explains the server is needed', async () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
     renderAt('/ask', { ...localServices(), ask: fakeAsk('x').service });
-    expect(await screen.findByText(/search below works offline/)).toBeInTheDocument();
+    expect(await screen.findByText(/Library search works offline/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
   });
 });

@@ -59,7 +59,7 @@ beforeEach(async () => {
   await db().delete();
 });
 
-describe('AI actions in the Inbox (Task 10.6)', () => {
+describe('AI actions on Suggestions and Done by Airhead (Tasks 10.6, 20.4)', () => {
   it('lists what AI did, and Undo puts the old value back', async () => {
     const d = db();
     await updateSettingsData(d, U, {
@@ -68,9 +68,9 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     d.close();
     const a = await seed({});
     const user = userEvent.setup();
-    renderAt('/suggestions');
+    renderAt('/suggestions/done');
 
-    const done = await screen.findByRole('list', { name: 'Done by AI' });
+    const done = await screen.findByRole('list', { name: 'Done by Airhead' });
     expect(within(done).getByText('Leave left set to 9.5 days')).toBeInTheDocument();
     expect(within(done).getByText('“I have 9.5 days left”')).toBeInTheDocument();
     await user.click(
@@ -78,7 +78,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     );
 
     await waitFor(() =>
-      expect(screen.queryByRole('list', { name: 'Done by AI' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('list', { name: 'Done by Airhead' })).not.toBeInTheDocument(),
     );
     const x = db();
     expect((await x.ai_actions.get(a.id))?.status).toBe('undone');
@@ -92,7 +92,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     d.close();
     await seed({});
     const user = userEvent.setup();
-    renderAt('/suggestions');
+    renderAt('/suggestions/done');
     await user.click(await screen.findByRole('button', { name: /^Undo:/ }));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Changed since, so it was left as it is.',
@@ -100,7 +100,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/work');
   });
 
-  it('proposals: Apply, Fix when there is nothing to apply, and Dismiss', async () => {
+  it('proposals: Accept, Change when there is nothing to apply, and Dismiss', async () => {
     await seed({
       kind: 'update_work_setting',
       status: 'proposed',
@@ -119,10 +119,20 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     const user = userEvent.setup();
     renderAt('/suggestions');
 
-    const asks = await screen.findByRole('list', { name: 'Needs your OK' });
-    expect(within(asks).getByText('Not sure enough to do this by itself')).toBeInTheDocument();
-    expect(within(asks).getByRole('link', { name: 'Fix' })).toHaveAttribute('href', '/work');
-    await user.click(within(asks).getByRole('button', { name: 'Apply' }));
+    const asks = await screen.findByRole('list', { name: 'Needs you' });
+    expect(
+      await within(asks).findByText('Not sure enough to do this by itself'),
+    ).toBeInTheDocument();
+    const fix = await within(asks).findByRole('link', {
+      name: 'Change: Leave left set to 9.5 days',
+    });
+    expect(fix).toHaveAttribute('href', '/work');
+    expect(
+      within(asks).queryByRole('button', { name: 'Accept: Leave left set to 9.5 days' }),
+    ).toBeNull();
+    await user.click(
+      await within(asks).findByRole('button', { name: 'Accept: Entitlement set to 23 days' }),
+    );
     await waitFor(async () => {
       const x = db();
       const work = (await x.settings.get(U))?.data.work;
@@ -130,12 +140,12 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
       expect(work).toEqual({ entitlement: 23 });
     });
     await waitFor(() =>
-      expect(within(asks).queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument(),
+      expect(within(asks).queryByText('Entitlement set to 23 days')).not.toBeInTheDocument(),
     );
-    await user.click(within(asks).getByRole('button', { name: 'Dismiss' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('list', { name: 'Needs your OK' })).not.toBeInTheDocument(),
+    await user.click(
+      within(asks).getByRole('button', { name: 'Dismiss: Leave left set to 9.5 days' }),
     );
+    expect(await screen.findByText('Nothing needs you')).toBeVisible();
   });
 
   it('"Which one?" offers each match by name and moves the one picked', async () => {
@@ -162,7 +172,7 @@ describe('AI actions in the Inbox (Task 10.6)', () => {
     });
     const user = userEvent.setup();
     renderAt('/suggestions');
-    const asks = await screen.findByRole('list', { name: 'Needs your OK' });
+    const asks = await screen.findByRole('list', { name: 'Needs you' });
     await user.click(
       await within(asks).findByRole('button', { name: /^Team meeting \(clients\)/ }),
     );

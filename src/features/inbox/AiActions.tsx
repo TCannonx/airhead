@@ -2,22 +2,25 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../lib/auth/context';
-import { applyProposal, dismissAction, fixLink, undoAction } from '../../lib/db/aiActions';
+import { applyProposal, choicesOf, fixLink, undoAction } from '../../lib/db/aiActions';
 import { useDb } from '../../lib/db/context';
 import type { AiAction } from '../../lib/schemas/records';
 import { Button } from '../../ui/Button';
-import { buttonClasses } from '../../ui/buttonClasses';
-import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
+import { GroupedList, GroupedListItem } from '../../ui/GroupedList';
 
-const WEEK = 7 * 86_400_000;
+/**
+ * The pieces of AI actions (Phase 10) the Suggestions cards and the Done by
+ * Airhead page share (Task 20.4): the approve buttons for a proposal, and the
+ * log of what was applied, each with Undo.
+ */
 
-function Quote({ a }: { a: AiAction }) {
+export function Quote({ a }: { a: AiAction }) {
   if (!a.quote) return null;
   return <p className="text-footnote break-words text-fg-muted italic">“{a.quote}”</p>;
 }
 
 /** What happened when an action ran ("Changed since…"), with a link to look at it. */
-function Note({ a, text }: { a: AiAction; text?: string }) {
+export function ActionNote({ a, text }: { a: AiAction; text?: string }) {
   if (!text) return null;
   return (
     <p role="status" className="mt-1 text-footnote text-fg-muted">
@@ -39,128 +42,84 @@ const when = (at: string) =>
   });
 
 /**
- * What AI sorting did for you this week (each with Undo) and what it would like
- * an OK for (Apply, pick one, Fix or Dismiss). Phase 10.
+ * Approves a proposal: one button per match for "Which one?", otherwise
+ * Accept. Says so when the target changed since or needs a fix by hand.
  */
-export default function AiActions() {
+export function ApproveButtons({ a, title }: { a: AiAction; title: string }) {
   const db = useDb();
   const { user } = useAuth();
-  const uid = user?.id ?? '';
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  // Applied ones from the last week; proposals however old.
-  const rows = useLiveQuery(() => {
-    const since = new Date(Date.now() - WEEK).toISOString();
-    return db.ai_actions
-      .filter(
-        (a) =>
-          !a.deleted_at &&
-          (a.status === 'proposed' || (a.status === 'applied' && a.created_at >= since)),
-      )
-      .toArray();
-  }, [db]);
-  const choiceIds = (rows ?? [])
-    .filter((a) => a.status === 'proposed')
-    .flatMap((a) => (Array.isArray(a.payload.choices) ? (a.payload.choices as string[]) : []));
-  const choiceKey = choiceIds.join(',');
-  const choiceItems = useLiveQuery(
-    () => (choiceKey ? db.items.bulkGet(choiceKey.split(',')) : []),
-    [db, choiceKey],
-  );
-  if (!rows) return null;
+  const [note, setNote] = useState<string>();
+  const choices = choicesOf(a);
+  const key = choices.join(',');
+  const items = useLiveQuery(() => (key ? db.items.bulkGet(key.split(',')) : []), [db, key]);
 
-  const done = rows
-    .filter((a) => a.status === 'applied')
-    .sort((x, y) => y.created_at.localeCompare(x.created_at))
-    .slice(0, 10);
-  const asks = rows
-    .filter((a) => a.status === 'proposed')
-    .sort((x, y) => y.created_at.localeCompare(x.created_at));
-  if (!done.length && !asks.length) return null;
-
-  const titleOf = (id: string) => choiceItems?.find((i) => i?.id === id)?.title;
-  const note = (id: string, text: string) => setNotes((n) => ({ ...n, [id]: text }));
-
-  async function undo(a: AiAction) {
-    const r = await undoAction(db, uid, a);
-    if (r === 'changed') note(a.id, 'Changed since, so it was left as it is.');
-    if (r === 'missing') note(a.id, 'It’s no longer there.');
-  }
-  async function apply(a: AiAction, choice?: string) {
-    const r = await applyProposal(db, uid, a, choice);
-    if (r === 'changed') note(a.id, 'Changed since; check it by hand.');
-    if (r === 'needs_fix') note(a.id, 'Needs a fix by hand.');
+  async function apply(choice?: string) {
+    const r = await applyProposal(db, user?.id ?? '', a, choice);
+    if (r === 'changed') setNote('Changed since; check it by hand.');
+    if (r === 'needs_fix') setNote('Needs a fix by hand.');
   }
 
   return (
     <>
-      {asks.length > 0 && (
-        <Section title="Needs your OK">
-          <GroupedList label="Needs your OK">
-            {asks.map((a) => {
-              const choices = Array.isArray(a.payload.choices)
-                ? (a.payload.choices as string[])
-                : [];
-              return (
-                <GroupedListItem key={a.id}>
-                  <p className="text-body font-medium break-words">{a.summary}</p>
-                  <Quote a={a} />
-                  {a.reason && <p className="text-footnote text-fg-muted">{a.reason}</p>}
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {choices.length > 0 ? (
-                      choices.map((id, n) => {
-                        const at = choiceItems?.find((i) => i?.id === id)?.start_at;
-                        return (
-                          <Button key={id} size="sm" onClick={() => void apply(a, id)}>
-                            {titleOf(id) ?? `Option ${n + 1}`}
-                            {at ? ` · ${when(at)}` : ''}
-                          </Button>
-                        );
-                      })
-                    ) : a.after ? (
-                      <Button size="sm" variant="primary" onClick={() => void apply(a)}>
-                        Apply
-                      </Button>
-                    ) : (
-                      <Link to={fixLink(a)} className={buttonClasses('primary', 'sm')}>
-                        Fix
-                      </Link>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="plain"
-                      onClick={() => void dismissAction(db, uid, a)}
-                    >
-                      Dismiss
-                    </Button>
-                  </div>
-                  <Note a={a} text={notes[a.id]} />
-                </GroupedListItem>
-              );
-            })}
-          </GroupedList>
-        </Section>
+      {choices.length > 0 ? (
+        choices.map((id, n) => {
+          const item = items?.find((i) => i?.id === id);
+          return (
+            <Button key={id} size="sm" onClick={() => void apply(id)}>
+              {item?.title ?? `Option ${n + 1}`}
+              {item?.start_at ? ` · ${when(item.start_at)}` : ''}
+            </Button>
+          );
+        })
+      ) : (
+        <Button
+          size="sm"
+          variant="primary"
+          aria-label={`Accept: ${title}`}
+          onClick={() => void apply()}
+        >
+          Accept
+        </Button>
       )}
-
-      {done.length > 0 && (
-        <Section title="Done by AI">
-          <GroupedList label="Done by AI">
-            {done.map((a) => (
-              <GroupedListItem key={a.id}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-body break-words">{a.summary}</p>
-                    <Quote a={a} />
-                  </div>
-                  <Button size="sm" aria-label={`Undo: ${a.summary}`} onClick={() => void undo(a)}>
-                    Undo
-                  </Button>
-                </div>
-                <Note a={a} text={notes[a.id]} />
-              </GroupedListItem>
-            ))}
-          </GroupedList>
-        </Section>
+      {note && (
+        <div className="basis-full">
+          <ActionNote a={a} text={note} />
+        </div>
       )}
     </>
+  );
+}
+
+/** What Airhead did by itself, each with Undo (Phase 10); nothing when empty. */
+export function DoneLog({ actions, label }: { actions: AiAction[]; label: string }) {
+  const db = useDb();
+  const { user } = useAuth();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  if (!actions.length) return null;
+
+  async function undo(a: AiAction) {
+    const r = await undoAction(db, user?.id ?? '', a);
+    const note = (text: string) => setNotes((n) => ({ ...n, [a.id]: text }));
+    if (r === 'changed') note('Changed since, so it was left as it is.');
+    if (r === 'missing') note('It’s no longer there.');
+  }
+
+  return (
+    <GroupedList label={label}>
+      {actions.map((a) => (
+        <GroupedListItem key={a.id}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-body break-words">{a.summary}</p>
+              <Quote a={a} />
+            </div>
+            <Button size="sm" aria-label={`Undo: ${a.summary}`} onClick={() => void undo(a)}>
+              Undo
+            </Button>
+          </div>
+          <ActionNote a={a} text={notes[a.id]} />
+        </GroupedListItem>
+      ))}
+    </GroupedList>
   );
 }

@@ -76,7 +76,7 @@ export function SegmentedControl<T extends string>({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cx(
-              'min-h-8 flex-1 rounded-[calc(var(--radius-control)-2px)] px-3 text-footnote font-medium whitespace-nowrap transition',
+              'min-h-8 flex-1 rounded-[calc(var(--radius-control)-2px)] px-3 pointer-coarse:min-h-11 text-footnote font-medium whitespace-nowrap transition',
               selected ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
               FOCUS_RING,
             )}

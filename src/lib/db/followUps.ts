@@ -61,14 +61,3 @@ export async function dismissFollowUp(db: AirheadDb, userId: string, id: string)
     to_value: { follow_up: 'dismissed', reason: 'not useful' },
   });
 }
-
-/** Where a question came from, in a few words: the capture's text or the note's title. */
-export async function followUpSource(db: AirheadDb, f: FollowUp): Promise<string | null> {
-  if (f.capture_id) {
-    const c = await db.captures.get(f.capture_id);
-    const text = (c?.text ?? c?.url ?? '').trim();
-    if (text) return text;
-  }
-  if (f.note_id) return (await db.items.get(f.note_id))?.title ?? null;
-  return null;
-}

@@ -2,28 +2,25 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
-import {
-  answerFollowUp,
-  dismissFollowUp,
-  followUpSource,
-  openFollowUps,
-} from '../../lib/db/followUps';
+import { answerFollowUp, dismissFollowUp, openFollowUps } from '../../lib/db/followUps';
 import type { FollowUp } from '../../lib/schemas/records';
 import { Button } from '../../ui/Button';
 import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 import { TextField } from '../../ui/TextField';
 
-const short = (s: string, n = 120) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-
-/** One question: quick answers, a text box, Send and Dismiss (Task 12.2). */
-function Question({
+/**
+ * How a question is answered (Task 12.2): quick-answer chips, a text box with
+ * Send, and Dismiss (or Skip on a suggestion card, Task 20.4). Both count:
+ * an answer becomes a capture for the next batch, a skip is a correction.
+ */
+export function Answers({
   f,
-  source,
   onDone,
+  skipLabel = 'Dismiss',
 }: {
   f: FollowUp;
-  source: string | null;
   onDone: (text: string) => void;
+  skipLabel?: 'Dismiss' | 'Skip';
 }) {
   const db = useDb();
   const { user } = useAuth();
@@ -35,17 +32,13 @@ function Question({
     const saved = await answerFollowUp(db, uid, f.id, value);
     if (saved) onDone('Thanks. Airhead will use that the next time it sorts.');
   }
-  async function dismiss() {
+  async function skip() {
     await dismissFollowUp(db, uid, f.id);
-    onDone('Dismissed. Airhead will ask less like that.');
+    onDone(`${skipLabel === 'Skip' ? 'Skipped' : 'Dismissed'}. Airhead will ask less like that.`);
   }
 
   return (
-    <GroupedListItem>
-      <p className="text-body font-medium break-words">{f.question}</p>
-      {source && (
-        <p className="text-footnote break-words text-fg-muted italic">From “{short(source)}”</p>
-      )}
+    <>
       {f.options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Quick answers">
           {f.options.map((o) => (
@@ -76,44 +69,34 @@ function Question({
         <Button
           size="sm"
           variant="plain"
-          aria-label={`Dismiss: ${f.question}`}
-          onClick={() => void dismiss()}
+          aria-label={`${skipLabel}: ${f.question}`}
+          onClick={() => void skip()}
         >
-          Dismiss
+          {skipLabel}
         </Button>
       </form>
-    </GroupedListItem>
+    </>
   );
 }
 
 /**
- * Open questions as a list (Task 12.2). In the Inbox they show the note they
- * came from; on an item page they are about that item, so no source is shown.
+ * The open questions about one item, on its page (Task 12.2). Suggestions
+ * shows every open question as a card instead (Task 20.4).
  */
-export function FollowUpList({
-  itemId,
-  title = 'Questions for you',
-  showSource = true,
-}: {
-  itemId?: string;
-  title?: string;
-  showSource?: boolean;
-}) {
+export function FollowUpList({ itemId, title }: { itemId: string; title: string }) {
   const db = useDb();
   const [status, setStatus] = useState('');
-  const rows = useLiveQuery(async () => {
-    const open = await openFollowUps(db, itemId);
-    return Promise.all(
-      open.map(async (f) => ({ f, source: showSource ? await followUpSource(db, f) : null })),
-    );
-  }, [db, itemId, showSource]);
+  const rows = useLiveQuery(() => openFollowUps(db, itemId), [db, itemId]);
   if (!rows || (rows.length === 0 && !status)) return null;
   return (
     <Section title={title}>
       {rows.length > 0 && (
         <GroupedList label={title}>
-          {rows.map(({ f, source }) => (
-            <Question key={f.id} f={f} source={source} onDone={setStatus} />
+          {rows.map((f) => (
+            <GroupedListItem key={f.id}>
+              <p className="text-body font-medium break-words">{f.question}</p>
+              <Answers f={f} onDone={setStatus} />
+            </GroupedListItem>
           ))}
         </GroupedList>
       )}

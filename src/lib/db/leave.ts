@@ -1,8 +1,11 @@
 import { countLeaveDays } from '../leave/engine';
-import type { LeaveBooking } from '../schemas/records';
+import type { LeaveProposal } from '../leave/parse';
+import type { Capture, LeaveBooking } from '../schemas/records';
 import type { WorkSettings } from '../work/settings';
 import type { AirheadDb } from './db';
-import { baseRecord, save, softDelete } from './repository';
+import { baseRecord, save, softDelete, update } from './repository';
+
+export { leaveRangeText } from '../leave/rangeText';
 
 export type LeaveFields = Pick<
   LeaveBooking,
@@ -35,15 +38,29 @@ export async function saveLeave(
 
 export const deleteLeave = (db: AirheadDb, id: string) => softDelete(db, 'leave_bookings', id);
 
-/** Dates covered by a booking, "14 Jul" or "14 – 18 Jul 2026" style. */
-export function leaveRangeText(b: Pick<LeaveBooking, 'start_date' | 'end_date'>): string {
-  const fmt = (d: string, withYear: boolean) =>
-    new Date(`${d}T12:00:00Z`).toLocaleDateString('en-IE', {
-      day: 'numeric',
-      month: 'short',
-      ...(withYear ? { year: 'numeric' } : {}),
-      timeZone: 'UTC',
-    });
-  if (b.start_date === b.end_date) return fmt(b.start_date, true);
-  return `${fmt(b.start_date, b.start_date.slice(0, 4) !== b.end_date.slice(0, 4))} – ${fmt(b.end_date, true)}`;
+/**
+ * Books the leave a capture like "AL 14–18 July" proposed, as planned leave,
+ * and marks the capture so the card goes (Today and Suggestions share this).
+ */
+export async function bookLeaveProposal(
+  db: AirheadDb,
+  userId: string,
+  capture: Capture,
+  work: WorkSettings,
+): Promise<LeaveBooking> {
+  const p = capture.payload.leave_proposal as LeaveProposal;
+  const b = await saveLeave(
+    db,
+    userId,
+    { ...p, status: 'planned', share_us: false, capture_id: capture.id },
+    work,
+  );
+  await update(db, 'captures', capture.id, {
+    payload: { ...capture.payload, leave_booking_id: b.id },
+  });
+  return b;
 }
+
+/** Dismisses a proposed booking: the capture keeps it, marked dismissed. */
+export const dismissLeaveProposal = (db: AirheadDb, capture: Capture) =>
+  update(db, 'captures', capture.id, { payload: { ...capture.payload, leave_dismissed: true } });

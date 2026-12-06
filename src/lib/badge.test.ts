@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyBadge, badgeCount } from './badge';
+import { applyBadge, overdueCount } from './badge';
 import { openUserDb } from './db/db';
-import { baseRecord, newItem, save } from './db/repository';
-import { followUpSchema } from './schemas/records';
+import { newItem, save } from './db/repository';
 
 const U = '11111111-1111-4111-8111-1111111111b1';
 afterEach(async () => {
@@ -10,7 +9,7 @@ afterEach(async () => {
 });
 
 describe('app badge (Task 15.5)', () => {
-  it('counts overdue tasks and open questions', async () => {
+  it('counts open tasks past their due time', async () => {
     const d = openUserDb(U);
     const now = new Date('2026-11-18T12:00:00Z');
     await save(
@@ -28,22 +27,7 @@ describe('app badge (Task 15.5)', () => {
       'items',
       newItem(U, { type: 'task', title: 'Done', status: 'done', due_at: '2026-11-10T09:00:00Z' }),
     );
-    await save(
-      d,
-      'follow_ups',
-      followUpSchema.parse({
-        ...baseRecord(U),
-        capture_id: null,
-        note_id: null,
-        item_id: null,
-        question: 'Who?',
-        options: [],
-        status: 'open',
-        answer: null,
-        round: 1,
-      }),
-    );
-    expect(await badgeCount(d, now)).toBe(2);
+    expect(await overdueCount(d, now)).toBe(1);
     d.close();
   });
 

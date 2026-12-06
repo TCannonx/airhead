@@ -10,7 +10,7 @@ import { cx } from '../ui/cx';
 import { Icon } from './Icon';
 import { useLayout } from './layout';
 import { useAppBadge } from './useAppBadge';
-import { CALENDAR, SETTINGS, TABS, type NavItem } from './nav';
+import { CALENDAR, SETTINGS, SUGGESTIONS, TABS, type NavItem } from './nav';
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
@@ -26,23 +26,15 @@ function Brand({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** Badge for a nav item (only Today has one: suggestions and unfiled captures). */
-function NavBadge({
-  item,
-  count,
-  className,
-}: {
-  item: NavItem;
-  count: number;
-  className?: string;
-}) {
-  return item.to === '/today' ? <Badge count={count} className={className} /> : null;
-}
+/** A badged link's accessible name says the count too ("Today, 3 waiting"); the badge is hidden. */
+const badgedName = (item: NavItem, count: number) =>
+  count > 0 ? `${item.label}, ${count} waiting` : undefined;
 
 function SidebarLink({ item, count = 0 }: { item: NavItem; count?: number }) {
   return (
     <NavLink
       to={item.to}
+      aria-label={badgedName(item, count)}
       className={({ isActive }) =>
         cx(
           'flex min-h-10 items-center gap-3 rounded-control px-3 text-[0.9375rem] font-medium transition',
@@ -55,7 +47,7 @@ function SidebarLink({ item, count = 0 }: { item: NavItem; count?: number }) {
     >
       <Icon name={item.icon} className="size-5" />
       <span className="flex-1">{item.label}</span>
-      <NavBadge item={item} count={count} />
+      <Badge count={count} />
     </NavLink>
   );
 }
@@ -68,8 +60,13 @@ function Sidebar({ suggestions }: { suggestions: number }) {
       <nav aria-label="Sidebar" className="flex flex-1 flex-col gap-0.5">
         {TABS.map((item) => (
           <div key={item.to} className="contents">
-            <SidebarLink item={item} count={suggestions} />
-            {item.to === '/today' && <SidebarLink item={CALENDAR} />}
+            <SidebarLink item={item} />
+            {item.to === '/today' && (
+              <>
+                <SidebarLink item={SUGGESTIONS} count={suggestions} />
+                <SidebarLink item={CALENDAR} />
+              </>
+            )}
           </div>
         ))}
         <div className="mt-auto">
@@ -107,6 +104,8 @@ function TabBar({ suggestions }: { suggestions: number }) {
         <NavLink
           key={item.to}
           to={item.to}
+          // Only Today carries the badge: suggestions plus unfiled captures.
+          aria-label={item.to === '/today' ? badgedName(item, suggestions) : undefined}
           className={({ isActive }) =>
             cx(
               'flex min-h-[3.0625rem] flex-col items-center justify-center gap-0.5 pt-1.5 pb-1 text-[0.6875rem] font-medium outline-none focus-visible:bg-fill',
@@ -116,7 +115,9 @@ function TabBar({ suggestions }: { suggestions: number }) {
         >
           <span className="relative">
             <Icon name={item.icon} />
-            <NavBadge item={item} count={suggestions} className="absolute -top-1 left-4" />
+            {item.to === '/today' && (
+              <Badge count={suggestions} className="absolute -top-1 left-4" />
+            )}
           </span>
           {item.label}
         </NavLink>
@@ -125,8 +126,8 @@ function TabBar({ suggestions }: { suggestions: number }) {
   );
 }
 
-/** The Settings gear sits in the header of Capture, Today and Library. */
-const GEAR_PAGES = new Set(['capture', 'today', 'library']);
+/** The Settings gear sits in the header of Capture, Today and Library (not their subpages). */
+const GEAR_PAGES = new Set(['/capture', '/today', '/library']);
 
 function PhoneLayout({
   compactTitle,
@@ -135,7 +136,7 @@ function PhoneLayout({
   compactTitle: string | null;
   suggestions: number;
 }) {
-  const showGear = GEAR_PAGES.has(useLocation().pathname.split('/')[1] ?? '');
+  const showGear = GEAR_PAGES.has(useLocation().pathname.replace(/\/+$/, ''));
   return (
     <div className="flex h-dvh flex-col">
       <header
@@ -211,7 +212,7 @@ export default function AppLayout() {
   const layout = useLayout();
   const navigate = useNavigate();
   const suggestions = useSuggestionCount();
-  useAppBadge();
+  useAppBadge(suggestions);
   // Set by PageHeader once the large title scrolls away (phone top bar shows it).
   const [compactTitle, setCompactTitle] = useState<string | null>(null);
 

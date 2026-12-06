@@ -130,12 +130,16 @@ describe('Settings → What Airhead knows about me', () => {
   });
 });
 
-describe('Inbox → fact approval cards', () => {
+describe('Suggestions → fact approval cards', () => {
   it('a fact about a person waits for one tap', async () => {
     renderAt('/suggestions');
-    const review = await screen.findByRole('list', { name: 'Needs a tap' });
-    expect(within(review).getByText('Jim is a close friend')).toBeVisible();
-    await userEvent.click(within(review).getByRole('button', { name: 'Don’t remember' }));
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    expect(within(review).getByText('Remember: Jim is a close friend')).toBeVisible();
+    await userEvent.click(
+      await within(review).findByRole('button', {
+        name: 'Dismiss: Remember: Jim is a close friend',
+      }),
+    );
     await waitFor(async () =>
       expect(
         (await db().memory_facts.toArray()).find((f) => f.text.startsWith('Jim'))?.deleted_at,

@@ -92,7 +92,7 @@ describe('Lists', () => {
   });
 });
 
-describe('Inbox → "Create list" for an unknown list', () => {
+describe('Suggestions → Accept creates a list that does not exist yet', () => {
   it('creates the list and files the entry', async () => {
     const d = db();
     const capture = await save(
@@ -113,8 +113,9 @@ describe('Inbox → "Create list" for an unknown list', () => {
     );
     d.close();
     renderAt('/suggestions');
-    const review = await screen.findByRole('list', { name: 'Needs a tap' });
-    await userEvent.click(within(review).getByRole('button', { name: "Create list 'Packing'" }));
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    expect(within(review).getByText(/list called “Packing”/)).toBeVisible();
+    await userEvent.click(await within(review).findByRole('button', { name: 'Accept: Passport' }));
 
     await waitFor(async () => {
       const [list] = (await db().lists.toArray()).filter((l) => l.name === 'Packing');

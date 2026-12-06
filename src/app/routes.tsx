@@ -11,6 +11,7 @@ import ListsPage from '../features/library/ListsPage';
 import PagesPage, { PageView } from '../features/library/PagesPage';
 import TopicsPage, { TopicView } from '../features/library/TopicsPage';
 import TrashPage from '../features/library/TrashPage';
+import DoneByAirheadPage from '../features/suggestions/DoneByAirheadPage';
 import SuggestionsPage from '../features/suggestions/SuggestionsPage';
 import SettingsPage from '../features/settings/SettingsPage';
 import TodayPage from '../features/today/TodayPage';
@@ -37,6 +38,7 @@ export const routes: RouteObject[] = [
       { path: 'calendar/import', Component: ImportPage },
       { path: 'ask', Component: AskPage },
       { path: 'suggestions', Component: SuggestionsPage },
+      { path: 'suggestions/done', Component: DoneByAirheadPage },
       // Old notifications, bookmarks and shortcuts still land somewhere useful.
       { path: 'inbox', element: <Navigate to="/suggestions" replace /> },
       { path: 'library', Component: LibraryPage },
