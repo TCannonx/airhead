@@ -30,7 +30,12 @@ function Block({
   );
 }
 
+/**
+ * Insights opens when any of the insights, weekly_review or plan_costs Labs is on, and shows only
+ * the blocks whose Lab is on (Stage 2 final review, I2).
+ */
 export default function InsightsPage() {
+  const insights = useLab('insights');
   const planCosts = useLab('plan_costs');
   const checkup = useLab('checkup');
   const review = useLab('weekly_review');
@@ -43,18 +48,22 @@ export default function InsightsPage() {
         </Block>
       )}
       {scout && <ScoutCards />}
-      <Block title="Patterns">
-        <Patterns />
-      </Block>
-      <Block title="Success measures" card={false}>
-        <SuccessMeasures />
-      </Block>
-      <Block title="Notes handled" card={false}>
-        <NotesHandled />
-      </Block>
-      <Block title="AI usage">
-        <AiUsage />
-      </Block>
+      {insights && (
+        <>
+          <Block title="Patterns">
+            <Patterns />
+          </Block>
+          <Block title="Success measures" card={false}>
+            <SuccessMeasures />
+          </Block>
+          <Block title="Notes handled" card={false}>
+            <NotesHandled />
+          </Block>
+          <Block title="AI usage">
+            <AiUsage />
+          </Block>
+        </>
+      )}
       {planCosts && (
         <Block title="Planner costs">
           <PlanCosts />
@@ -65,9 +74,11 @@ export default function InsightsPage() {
           <CheckupPanel auto />
         </Block>
       )}
-      <Block title="Where I worked">
-        <LocationInsights />
-      </Block>
+      {insights && (
+        <Block title="Where I worked">
+          <LocationInsights />
+        </Block>
+      )}
     </Page>
   );
 }

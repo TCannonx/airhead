@@ -87,14 +87,18 @@ describe('Capture tab', () => {
     );
   });
 
-  it('View opens Library, with Unfiled at the top, when not sorted yet', async () => {
+  it('View opens the capture panel in Library when it made no item yet (final review I5)', async () => {
     const view = renderCapture();
     await userEvent.type(await screen.findByLabelText('Capture'), 'call the bank');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await userEvent.click(
       within(await screen.findByRole('status')).getByRole('button', { name: 'View' }),
     );
+    const [c] = await db().captures.toArray();
     await waitFor(() => expect(view.router.state.location.pathname).toBe('/library'));
+    expect(view.router.state.location.search).toBe(`?capture=${c?.id}`);
+    const panel = await screen.findByRole('region', { name: 'Capture' });
+    expect(within(panel).getByText('call the bank')).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Unfiled' })).toBeVisible();
   });
 
@@ -169,6 +173,35 @@ describe('Capture tab', () => {
     await userEvent.type(box, 'buy eggs');
     await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
     await waitFor(() => expect(box).toHaveValue('buy eggs and milk'));
+  });
+
+  it('says it is listening while Dictate is on, and stops on a second tap (final review M2)', async () => {
+    class Listening {
+      lang = '';
+      interimResults = true;
+      continuous = true;
+      onresult: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {}
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    (window as unknown as Record<string, unknown>).SpeechRecognition = Listening;
+    renderCapture();
+    const dictate = await screen.findByRole('button', { name: 'Dictate' });
+    await userEvent.click(dictate);
+    expect(await screen.findByText('Listening… tap Dictate to stop')).toBeVisible();
+    expect(dictate).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(dictate);
+    await waitFor(() =>
+      expect(screen.queryByText('Listening… tap Dictate to stop')).not.toBeInTheDocument(),
+    );
+    expect(dictate).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('focuses the capture box on open', async () => {

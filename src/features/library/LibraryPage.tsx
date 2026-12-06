@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { readingLine } from '../../lib/reading';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Page } from '../../app/Page';
+import { captureViewPath } from '../../lib/db/captureView';
 import { useDb } from '../../lib/db/context';
+import { useLab } from '../../lib/labs';
 import { filterLibrary, TYPE_LABELS } from '../../lib/db/sorting';
 import { useSearch } from '../../lib/search/useSearch';
 import type { ItemType } from '../../lib/schemas/records';
@@ -15,6 +17,7 @@ import { ListRow } from '../../ui/ListRow';
 import { Select } from '../../ui/Select';
 import { TextField } from '../../ui/TextField';
 import NewNoteButtons from '../notes/NewNoteButtons';
+import { CapturePanel } from './CapturePanel';
 import { ToFleshOut } from './ToFleshOut';
 import { UnfiledSection } from './UnfiledSection';
 
@@ -44,6 +47,13 @@ function ItemLink({ to, title, kind }: { to: string; title: string; kind: string
   );
 }
 
+/** A capture search result: to what it became, else to its panel here (Stage 2 final review, I5). */
+function CaptureLink({ id, title }: { id: string; title: string }) {
+  const db = useDb();
+  const to = useLiveQuery(() => captureViewPath(db, id), [db, id]);
+  return <ItemLink to={to ?? `/library?capture=${id}`} title={title} kind="Capture" />;
+}
+
 export default function LibraryPage() {
   const db = useDb();
   const [type, setType] = useState<ItemType | null>(null);
@@ -55,6 +65,8 @@ export default function LibraryPage() {
   const location = useLocation();
   const focusSearch = (location.state as { focusSearch?: number } | null)?.focusSearch;
   const results = useSearch(db, query);
+  const pagesLab = useLab('pages');
+  const captureId = useSearchParams()[0].get('capture');
 
   // "/" (desktop) navigates here asking for the search box.
   useEffect(() => {
@@ -79,6 +91,8 @@ export default function LibraryPage() {
         className="mb-6"
       />
 
+      {captureId && <CapturePanel captureId={captureId} />}
+
       {query.trim() ? (
         <Section title="Results">
           {results && results.length === 0 ? (
@@ -94,14 +108,18 @@ export default function LibraryPage() {
             </GroupedList>
           ) : (
             <GroupedList label="Search results">
-              {results?.map((r) => (
-                <ItemLink
-                  key={`${r.kind}:${r.id}`}
-                  to={r.kind === 'item' ? `/library/item/${r.id}` : '/library'}
-                  title={r.title}
-                  kind={r.itemType ? TYPE_LABELS[r.itemType] : 'Capture'}
-                />
-              ))}
+              {results?.map((r) =>
+                r.kind === 'item' ? (
+                  <ItemLink
+                    key={`${r.kind}:${r.id}`}
+                    to={`/library/item/${r.id}`}
+                    title={r.title}
+                    kind={r.itemType ? TYPE_LABELS[r.itemType] : 'Capture'}
+                  />
+                ) : (
+                  <CaptureLink key={`${r.kind}:${r.id}`} id={r.id} title={r.title} />
+                ),
+              )}
             </GroupedList>
           )}
         </Section>
@@ -115,7 +133,9 @@ export default function LibraryPage() {
           <Section>
             <GroupedList>
               <ListRow icon="list" iconTint="bg-accent" title="Lists" to="/library/lists" />
-              <ListRow icon="library" iconTint="bg-accent" title="Pages" to="/library/pages" />
+              {pagesLab && (
+                <ListRow icon="library" iconTint="bg-accent" title="Pages" to="/library/pages" />
+              )}
               <ListRow icon="library" iconTint="bg-accent" title="Topics" to="/library/topics" />
               <ListRow icon="trash" iconTint="bg-fg-subtle" title="Trash" to="/library/trash" />
             </GroupedList>

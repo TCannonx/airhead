@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { Page } from '../../app/Page';
 import { useDb } from '../../lib/db/context';
+import { pageNeedsLab, useLab, useLabState } from '../../lib/labs';
 import { update } from '../../lib/db/repository';
 import { PAGE_KINDS, type Page as PageRow } from '../../lib/schemas/records';
 import { Button } from '../../ui/Button';
@@ -79,18 +80,26 @@ export function PageView() {
       );
   }, [db, id]);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const lab = useLabState('pages');
+  // With the Lab off there is no Pages index, so a core page goes back to Library.
+  const back = lab
+    ? { to: '/library/pages', label: 'Pages' }
+    : { to: '/library', label: 'Library' };
 
-  if (page === undefined) return <Page title="Page" />;
+  if (page === undefined || lab === undefined) return <Page title="Page" />;
+  // Person and topic pages stay core; the Lab gates only the others (spec §13).
+  if (page && !page.deleted_at && pageNeedsLab(page.kind) && !lab)
+    return <Navigate to="/settings/labs" replace />;
   if (!page || page.deleted_at)
     return (
-      <Page title="Not found" back={{ to: '/library/pages', label: 'Pages' }}>
+      <Page title="Not found" back={back}>
         <EmptyState icon="library" title="Nothing here" message="This page doesn’t exist." />
       </Page>
     );
   const facts = (page.facts as { date?: string; text?: string }[]).filter((f) => f?.text);
 
   return (
-    <Page title={page.name} back={{ to: '/library/pages', label: 'Pages' }}>
+    <Page title={page.name} back={back}>
       <div className="space-y-5">
         <Section title="Summary">
           <GroupedList label="Summary">
@@ -172,7 +181,7 @@ export function PageView() {
         )}
         {page.status === 'archived' && (
           <p className="text-footnote text-fg-muted">
-            Archived. <Link to="/library/pages">Back to Pages</Link>
+            Archived. <Link to={back.to}>Back to {back.label}</Link>
           </p>
         )}
       </div>
@@ -183,6 +192,7 @@ export function PageView() {
 /** "On the page …" links from an item to every active page it belongs to. */
 export function ItemPages({ itemId }: { itemId: string }) {
   const db = useDb();
+  const lab = useLab('pages');
   const pages = useLiveQuery(async () => {
     const links = (await db.page_items.where('item_id').equals(itemId).toArray()).filter(
       (l) => !l.deleted_at,
@@ -190,11 +200,13 @@ export function ItemPages({ itemId }: { itemId: string }) {
     const rows = await db.pages.bulkGet(links.map((l) => l.page_id));
     return rows.filter((p): p is PageRow => !!p && !p.deleted_at && p.status === 'active');
   }, [db, itemId]);
-  if (!pages?.length) return null;
+  // With the pages Lab off, only the core (person and topic) pages are linked.
+  const shown = pages?.filter((p) => lab || !pageNeedsLab(p.kind));
+  if (!shown?.length) return null;
   return (
     <Section title="Pages">
       <GroupedList label="Pages for this item">
-        {pages.map((p) => (
+        {shown.map((p) => (
           <ListRow
             key={p.id}
             title={p.name}

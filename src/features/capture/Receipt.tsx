@@ -59,7 +59,16 @@ function Line({ line }: { line: ReceiptLine }) {
  * "What Airhead did" with one capture (Task 12.3): a disclosure under the
  * capture, one line per outcome with the words it came from.
  */
-export function Receipt({ capture, className }: { capture: Capture; className?: string }) {
+export function Receipt({
+  capture,
+  className,
+  defaultOpen = false,
+}: {
+  capture: Capture;
+  className?: string;
+  /** Starts open, where the receipt is the point of the screen (Library's capture panel). */
+  defaultOpen?: boolean;
+}) {
   const db = useDb();
   const rows = useLiveQuery(async () => {
     const [items, actions, followUps] = await Promise.all([
@@ -72,7 +81,7 @@ export function Receipt({ capture, className }: { capture: Capture; className?: 
   if (!rows) return null;
   const receipt = buildReceipt(capture, rows);
   return (
-    <details className={cx('mt-1', className)}>
+    <details className={cx('mt-1', className)} open={defaultOpen || undefined}>
       <summary className="cursor-pointer text-footnote font-medium text-accent">
         What Airhead did
       </summary>

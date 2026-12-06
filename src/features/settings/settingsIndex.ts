@@ -94,7 +94,21 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     path: '/settings/notifications',
     title: 'Notifications',
     group: 'day',
-    keywords: ['push', 'brief', 'morning', 'reminders', 'today', 'plan', 'evening', 'window'],
+    keywords: [
+      'push',
+      'brief',
+      'morning',
+      'reminders',
+      'today',
+      'plan',
+      'evening',
+      'window',
+      'quiet',
+      'quiet hours',
+      'do not disturb',
+      'weekly review',
+      'evening review',
+    ],
     value: (s) =>
       s.notificationsOn === undefined || s.settings === undefined
         ? ''

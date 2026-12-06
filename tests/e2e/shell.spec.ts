@@ -85,6 +85,28 @@ test.describe('desktop (1440 x 900)', () => {
   });
 });
 
+test.describe('phone, nothing waiting (final review I4)', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Today still leads to Done by Airhead, and Suggestions goes back to Today', async ({
+    page,
+  }) => {
+    await page.goto('/today');
+    await page.getByRole('link', { name: 'Nothing needs you · Done by Airhead' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Done by Airhead' })).toBeVisible();
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: /Suggestions/ })
+      .click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Suggestions' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Done by Airhead this week · no changes yet' }),
+    ).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: /Today/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  });
+});
+
 test('/inbox redirects to Suggestions (Task 20.2)', async ({ page }) => {
   await page.goto('/inbox');
   await expect(page).toHaveURL(/\/suggestions$/);
@@ -97,6 +119,14 @@ test('Insights opens from the Labs page once its Lab is on (Task 20.2)', async (
   await labsOn(page, 'Insights and AI costs');
   await page.getByRole('link', { name: 'Open Insights' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible();
+});
+
+test('Weekly review alone opens its review on Insights (final review I2)', async ({ page }) => {
+  await labsOn(page, 'Weekly review');
+  await page.getByRole('link', { name: 'Open the weekly review' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'This week' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Patterns' })).toHaveCount(0);
 });
 
 test('a Lab that is off sends /insights to the Labs page (Task 20.1)', async ({ page }) => {

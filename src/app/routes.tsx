@@ -29,6 +29,7 @@ import DataPage from '../features/settings/pages/DataPage';
 import NotificationsPage from '../features/settings/pages/NotificationsPage';
 import WorkLeavePage from '../features/settings/pages/WorkLeavePage';
 import AppLayout from './AppLayout';
+import { INSIGHTS_LABS } from '../lib/labs';
 import { LabRoute } from './LabRoute';
 
 export const routes: RouteObject[] = [
@@ -60,20 +61,14 @@ export const routes: RouteObject[] = [
           </LabRoute>
         ),
       },
-      {
-        path: 'library/pages/:id',
-        element: (
-          <LabRoute lab="pages">
-            <PageView />
-          </LabRoute>
-        ),
-      },
+      // Person and topic pages stay core (spec §13); PageView sends the rest to Labs when off.
+      { path: 'library/pages/:id', Component: PageView },
       { path: 'library/topics', Component: TopicsPage },
       { path: 'library/topics/:id', Component: TopicView },
       {
         path: 'insights',
         element: (
-          <LabRoute lab="insights">
+          <LabRoute lab={INSIGHTS_LABS}>
             <InsightsPage />
           </LabRoute>
         ),

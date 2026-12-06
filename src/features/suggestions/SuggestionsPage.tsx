@@ -35,7 +35,7 @@ export default function SuggestionsPage() {
   const changes = done?.length ?? 0;
 
   return (
-    <Page title="Suggestions">
+    <Page title="Suggestions" back={{ to: '/today', label: 'Today' }}>
       <SegmentedControl
         label="Show"
         options={FILTERS}
@@ -90,18 +90,21 @@ export default function SuggestionsPage() {
         </p>
       </Section>
 
-      {changes > 0 && (
-        <Section>
-          <GroupedList>
-            <ListRow
-              icon="check"
-              iconTint="bg-success"
-              title={`Done by Airhead this week · ${changes} change${changes === 1 ? '' : 's'} · each can be undone`}
-              to="/suggestions/done"
-            />
-          </GroupedList>
-        </Section>
-      )}
+      {/* Always shown, so Undo for what Airhead did stays reachable (Stage 2 final review, I4). */}
+      <Section>
+        <GroupedList>
+          <ListRow
+            icon="check"
+            iconTint="bg-success"
+            title={
+              changes > 0
+                ? `Done by Airhead this week · ${changes} change${changes === 1 ? '' : 's'} · each can be undone`
+                : 'Done by Airhead this week · no changes yet'
+            }
+            to="/suggestions/done"
+          />
+        </GroupedList>
+      </Section>
     </Page>
   );
 }

@@ -112,4 +112,58 @@ describe('Labs (Task 20.1)', () => {
       await waitFor(() => expect(find()).toBeInTheDocument());
     });
   });
+  describe('Insights opens with any of its Labs (final review I2)', () => {
+    const blocks = [
+      'This week',
+      'Patterns',
+      'Success measures',
+      'Notes handled',
+      'AI usage',
+      'Planner costs',
+      'Where I worked',
+    ];
+    it.each([
+      ['weekly_review', ['This week']],
+      ['plan_costs', ['Planner costs']],
+      ['insights', ['Patterns', 'Success measures', 'Notes handled', 'AI usage', 'Where I worked']],
+    ] as const)('with only %s on, Insights shows just its blocks', async (lab, shown) => {
+      await updateSettingsData(db(), U, { labs: { [lab]: true } });
+      setup('/insights');
+      expect(
+        await screen.findByRole('heading', { name: 'Insights', level: 1 }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByRole('region', { name: shown[0] })).toBeInTheDocument(),
+      );
+      for (const b of blocks) {
+        if ((shown as readonly string[]).includes(b)) {
+          expect(screen.getByRole('region', { name: b })).toBeInTheDocument();
+        } else {
+          expect(screen.queryByRole('region', { name: b })).not.toBeInTheDocument();
+        }
+      }
+    });
+
+    it('with insights, weekly_review and plan_costs all off, Insights goes to Labs', async () => {
+      await updateSettingsData(db(), U, {
+        labs: { ...ALL_LABS_ON, insights: false, weekly_review: false, plan_costs: false },
+      });
+      setup('/insights');
+      expect(await screen.findByRole('heading', { name: 'Labs', level: 1 })).toBeInTheDocument();
+    });
+
+    it('the Labs page links Weekly review and Planner costs to Insights', async () => {
+      await updateSettingsData(db(), U, { labs: { weekly_review: true, plan_costs: true } });
+      setup('/settings/labs');
+      expect(await screen.findByRole('link', { name: /Open the weekly review/ })).toHaveAttribute(
+        'href',
+        '/insights',
+      );
+      expect(screen.getByRole('link', { name: /Open Planner costs/ })).toHaveAttribute(
+        'href',
+        '/insights',
+      );
+      expect(screen.queryByRole('link', { name: /Open Insights/ })).not.toBeInTheDocument();
+    });
+  });
 });

@@ -71,6 +71,23 @@ for (const [name, size] of [
       if (name === 'phone') await touchTargets(page);
     });
 
+    test('View on the Saved toast opens the capture with its receipt (final review I5)', async ({
+      page,
+    }) => {
+      await open(page, '/capture', 'Capture');
+      await capture(page, 'Ring the dentist');
+      await page.getByRole('button', { name: 'View', exact: true }).click();
+      await expect(page).toHaveURL(/\/library\?capture=/);
+      const panel = page.getByRole('region', { name: 'Capture' });
+      await expect(panel).toContainText('Ring the dentist');
+      await expect(panel.getByText('What Airhead did')).toBeVisible();
+      await axe(page);
+      if (name === 'phone') await touchTargets(page);
+      await panel.getByRole('link', { name: 'Close' }).click();
+      await expect(page).toHaveURL(/\/library$/);
+      await expect(panel).toHaveCount(0);
+    });
+
     test('Library sorts an unfiled capture by hand and shows the empty line', async ({ page }) => {
       await capture(page, 'Buy stamps');
       await open(page, '/library', 'Library');

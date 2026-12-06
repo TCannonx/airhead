@@ -27,8 +27,17 @@ function LabExtra({ lab }: { lab: LabKey }) {
   );
   if (lab === 'scout') return panel('Scout', <ScoutSettingsPanel />);
   if (lab === 'checkup') return panel('Check-up', <CheckupPanel />);
+  // The weekly review and Planner costs show on Insights, which opens with either Lab on its own.
   if (lab === 'weekly_review') {
-    return <ListRow icon="list" title="Open the evening review" to="/review" />;
+    return (
+      <>
+        <ListRow icon="insights" title="Open the weekly review" to="/insights" />
+        <ListRow icon="list" title="Open the evening review" to="/review" />
+      </>
+    );
+  }
+  if (lab === 'plan_costs') {
+    return <ListRow icon="insights" title="Open Planner costs" to="/insights" />;
   }
   return null;
 }

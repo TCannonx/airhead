@@ -138,3 +138,73 @@ describe('Library → Pages (Task 14.10)', () => {
     expect(within(list).getByRole('link', { name: /Training/ })).toBeVisible();
   });
 });
+
+describe('Pages with the pages Lab off (spec §13, final review I3)', () => {
+  async function seedOff() {
+    const d = db();
+    await updateSettingsData(d, U, { labs: { ...ALL_LABS_ON, pages: false } });
+    const item = await save(d, 'items', newItem(U, { type: 'note', title: 'Coffee with Niamh' }));
+    const person = await save(d, 'pages', page({ kind: 'person', name: 'Niamh' }));
+    const topic = await save(d, 'pages', page({ kind: 'topic', name: 'Gardening' }));
+    const series = await save(d, 'pages', page({ kind: 'series', name: 'Training' }));
+    for (const pg of [person, series]) {
+      await d.page_items.put(
+        pageItemSchema.parse({ ...baseRecord(U), page_id: pg.id, item_id: item.id, note: null }),
+      );
+    }
+    d.close();
+    return { item, person, topic, series };
+  }
+
+  it('Library hides the Pages row, and shows it once the Lab is on', async () => {
+    await updateSettingsData(db(), U, { labs: { ...ALL_LABS_ON, pages: false } });
+    renderAt('/library');
+    expect(await screen.findByRole('link', { name: /Topics/ })).toBeVisible();
+    expect(screen.queryByRole('link', { name: /^Pages/ })).not.toBeInTheDocument();
+  });
+
+  it('Library shows the Pages row with the Lab on', async () => {
+    renderAt('/library');
+    expect(await screen.findByRole('link', { name: /^Pages/ })).toHaveAttribute(
+      'href',
+      '/library/pages',
+    );
+  });
+
+  it('a person page still opens, and goes back to Library', async () => {
+    const { person } = await seedOff();
+    renderAt(`/library/pages/${person.id}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Niamh' })).toBeVisible();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /Library/ })).toHaveAttribute(
+      'href',
+      '/library',
+    );
+  });
+
+  it('a topic page still opens', async () => {
+    const { topic } = await seedOff();
+    renderAt(`/library/pages/${topic.id}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Gardening' })).toBeVisible();
+  });
+
+  it('a series page goes to Labs', async () => {
+    const { series } = await seedOff();
+    const router = renderAt(`/library/pages/${series.id}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Labs' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/settings/labs');
+  });
+
+  it('the Pages index goes to Labs', async () => {
+    await seedOff();
+    renderAt('/library/pages');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Labs' })).toBeVisible();
+  });
+
+  it('an item links only to its person and topic pages', async () => {
+    const { item } = await seedOff();
+    renderAt(`/library/item/${item.id}`);
+    const list = await screen.findByRole('list', { name: 'Pages for this item' });
+    expect(within(list).getByRole('link', { name: /Niamh/ })).toBeVisible();
+    expect(within(list).queryByRole('link', { name: /Training/ })).not.toBeInTheDocument();
+  });
+});

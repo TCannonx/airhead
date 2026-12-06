@@ -211,11 +211,22 @@ describe('Suggestions (Task 20.4)', () => {
     x.close();
   });
 
-  it('empty state', async () => {
+  it('empty state still links to Done by Airhead (final review I4)', async () => {
     renderAt('/suggestions');
     expect(await screen.findByText('Nothing needs you')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Waiting to be filed' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Done by Airhead/ })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Done by Airhead this week · no changes yet' }),
+    ).toHaveAttribute('href', '/suggestions/done');
+  });
+
+  it('goes back to Today (final review M5)', async () => {
+    renderAt('/suggestions');
+    await screen.findByText('Nothing needs you');
+    expect(within(screen.getByRole('main')).getByRole('link', { name: /Today/ })).toHaveAttribute(
+      'href',
+      '/today',
+    );
   });
 
   it('a proposal waits for Accept; Change opens where to fix it', async () => {
