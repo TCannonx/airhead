@@ -1,26 +1,31 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
 import { useAuth } from '../../lib/auth/context';
 import { captureChip } from '../../lib/db/captures';
 import { useDb } from '../../lib/db/context';
 import { notesWaitingForAi } from '../../lib/db/notes';
-import { INBOX_WAITING, SORTABLE_TYPES, sortCaptureAs, TYPE_LABELS } from '../../lib/db/sorting';
+import {
+  INBOX_WAITING,
+  retryCapture,
+  SORTABLE_TYPES,
+  sortCaptureAs,
+  TYPE_LABELS,
+} from '../../lib/db/sorting';
 import { useSort } from '../../lib/sort/context';
 import { sendCaptureToWorkshop } from '../../lib/db/workshop';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
-import { EmptyState } from '../../ui/EmptyState';
 import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
-import { ListRow } from '../../ui/ListRow';
 import { Receipt } from '../capture/Receipt';
 
 /**
- * What used to be the Inbox: captures waiting to be filed, with Sort now and
- * sorting by hand, and the ideas sent to the Workshop. Suggestions shows them
- * under "Waiting to be filed" until Task 20.6 moves them into Library.
+ * Unfiled (Task 20.6): captures waiting to be filed, with Sort now and sorting
+ * by hand, at the top of Library. needs_review captures show as suggestion
+ * cards instead. Hidden when nothing waits; after the last one is filed in
+ * this visit it says so once, in place of the section, so the owner gets
+ * feedback.
  */
-
-/** Captures waiting for sorting (needs_review ones show as suggestion cards instead). */
-export function UnsortedSection() {
+export function UnfiledSection() {
   const db = useDb();
   const { user } = useAuth();
   const sort = useSort();
@@ -36,14 +41,27 @@ export function UnsortedSection() {
   // Notes changed since AI sorting last looked (Task 11.0): Sort now looks at them too.
   const notesWaiting = useLiveQuery(() => notesWaitingForAi(db), [db]);
   const actions = useLiveQuery(() => db.ai_actions.toArray(), [db]);
+  const [hadContent, setHadContent] = useState(false);
 
-  const canSort =
-    sort.available &&
-    ((unsorted && unsorted.some((c) => c.status === 'unsorted')) || !!notesWaiting);
+  const rows = unsorted ?? [];
+  const hasContent = rows.length > 0 || !!notesWaiting;
+  if (hasContent && !hadContent) setHadContent(true);
+  if (!unsorted || notesWaiting === undefined) return null;
+  if (!hasContent) {
+    if (!hadContent) return null;
+    return (
+      <div className="mb-6 px-4 text-footnote text-fg-muted" aria-live="polite">
+        {sort.last && <p>{sort.last.message}</p>}
+        <p>Nothing waiting. Everything is sorted.</p>
+      </div>
+    );
+  }
+
+  const canSort = sort.available && (rows.some((c) => c.status === 'unsorted') || !!notesWaiting);
 
   return (
     <Section
-      title="Unsorted"
+      title="Unfiled"
       action={
         canSort && (
           <Button
@@ -62,21 +80,16 @@ export function UnsortedSection() {
           {sort.last.message}
         </p>
       )}
-      {unsorted && unsorted.length === 0 && (
-        <GroupedList>
-          <li>
-            <EmptyState
-              icon="check"
-              title="All clear"
-              message="Nothing waiting. Everything is sorted."
-              className="py-6"
-            />
-          </li>
-        </GroupedList>
+      {!!notesWaiting && (
+        <p className="mb-2 px-4 text-footnote text-fg-muted">
+          {notesWaiting === 1
+            ? '1 note changed and is waiting for Airhead.'
+            : `${notesWaiting} notes changed and are waiting for Airhead.`}
+        </p>
       )}
-      {unsorted && unsorted.length > 0 && (
-        <GroupedList label="Unsorted">
-          {unsorted.map((c) => (
+      {rows.length > 0 && (
+        <GroupedList label="Unfiled">
+          {rows.map((c) => (
             <GroupedListItem key={c.id}>
               <div className="flex items-start justify-between gap-3">
                 <p className="min-w-0 flex-1 text-body break-words whitespace-pre-wrap">
@@ -95,6 +108,19 @@ export function UnsortedSection() {
                     {TYPE_LABELS[type]}
                   </Button>
                 ))}
+                {c.status === 'failed' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      void retryCapture(db, c.id).then(() =>
+                        sort.available ? sort.sortNow() : undefined,
+                      )
+                    }
+                  >
+                    Retry
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="plain"
@@ -105,34 +131,6 @@ export function UnsortedSection() {
               </div>
               <Receipt capture={c} />
             </GroupedListItem>
-          ))}
-        </GroupedList>
-      )}
-    </Section>
-  );
-}
-
-/** Ideas sent to the Workshop to flesh out. */
-export function ToFleshOut() {
-  const db = useDb();
-  const workshop = useLiveQuery(
-    () => db.items.filter((i) => !i.deleted_at && i.data.workshop === true).toArray(),
-    [db],
-  );
-  return (
-    <Section title="To flesh out">
-      {workshop && workshop.length === 0 ? (
-        <GroupedList>
-          <GroupedListItem>
-            <p className="text-footnote text-fg-muted">
-              Ideas you send to the Workshop to flesh out appear here.
-            </p>
-          </GroupedListItem>
-        </GroupedList>
-      ) : (
-        <GroupedList label="To flesh out">
-          {workshop?.map((i) => (
-            <ListRow key={i.id} title={i.title} to={`/workshop/${i.id}`} />
           ))}
         </GroupedList>
       )}

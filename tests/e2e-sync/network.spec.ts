@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openSuggestions, signIn } from './helpers.ts';
+import { openLibrary, signIn } from './helpers.ts';
 
 // Sync under a bad connection: a request that never answers must not freeze
 // sync (2026-11-08: a phone stopped receiving changes). The stalled request
@@ -31,9 +31,9 @@ test('a stalled request does not stop sync; the capture still reaches the other 
   await box.fill('Captured during a stall');
   await box.press('Enter');
 
-  await openSuggestions(b);
+  await openLibrary(b);
   await expect(
-    b.getByRole('list', { name: 'Unsorted' }).getByText('Captured during a stall'),
+    b.getByRole('list', { name: 'Unfiled' }).getByText('Captured during a stall'),
   ).toBeVisible({ timeout: 120_000 });
   expect(stalled).toBe(true);
 });
@@ -49,7 +49,7 @@ test('Sort now still answers when sync is stuck', async ({ browser }) => {
 
   // From now on every data request hangs; only the sorting function answers.
   await ctx.route('**/rest/v1/**', () => {});
-  await openSuggestions(a);
+  await openLibrary(a);
   await a.getByRole('button', { name: 'Sort now' }).click();
   await expect(a.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 90_000 });
 });
@@ -77,8 +77,8 @@ test('Sync now in Settings kicks a stuck sync straight away', async ({ browser }
   release = true;
   await a.getByRole('link', { name: 'Settings' }).first().click();
   await a.getByRole('button', { name: 'Sync now' }).click();
-  await openSuggestions(b);
+  await openLibrary(b);
   await expect(
-    b.getByRole('list', { name: 'Unsorted' }).getByText('Kicked through by Sync now'),
+    b.getByRole('list', { name: 'Unfiled' }).getByText('Kicked through by Sync now'),
   ).toBeVisible({ timeout: 15_000 });
 });

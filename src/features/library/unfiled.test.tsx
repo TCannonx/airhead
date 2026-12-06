@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -9,6 +9,7 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import type { Services, SortingService } from '../../lib/auth/types';
 import { createCapture } from '../../lib/db/captures';
 import { createNote, saveDoc } from '../../lib/db/notes';
+import { newCapture, newItem, save } from '../../lib/db/repository';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
 import { SortProvider } from '../../lib/sort/SortProvider';
@@ -20,7 +21,7 @@ const db = () => openUserDb(U);
 
 function setup(
   sorting: SortingService | undefined,
-  path = '/suggestions',
+  path = '/library',
   syncNow: Mock<() => Promise<void>> = vi.fn(async () => {}),
 ) {
   const services: Services = { ...localServices(), sorting };
@@ -50,7 +51,7 @@ beforeEach(async () => {
   await db().delete();
 });
 
-describe('sorting triggers', () => {
+describe('sorting triggers (Library → Unfiled)', () => {
   it('on app open with unsorted captures: syncs, sorts once, syncs again', async () => {
     const d = db();
     await createCapture(d, U, { text: 'ring the plumber' });
@@ -68,7 +69,7 @@ describe('sorting triggers', () => {
   it('on app open with nothing waiting: no sorting call', async () => {
     const sorting = fakeSorting();
     setup(sorting);
-    await screen.findByRole('heading', { level: 1, name: 'Suggestions' });
+    await screen.findByRole('heading', { level: 1, name: 'Library' });
     await new Promise((r) => setTimeout(r, 50));
     expect(sorting.sortNow).not.toHaveBeenCalled();
   });
@@ -109,7 +110,7 @@ describe('sorting triggers', () => {
     const sorting = fakeSorting('Sorted 1 capture.');
     setup(
       sorting,
-      '/suggestions',
+      '/library',
       vi.fn(() => new Promise<void>(() => {})),
     );
     await waitFor(() => expect(sorting.sortNow).toHaveBeenCalledOnce());
@@ -151,7 +152,82 @@ describe('sorting triggers', () => {
     await createCapture(d, U, { text: 'x' });
     d.close();
     setup(undefined);
-    await screen.findByRole('heading', { level: 1, name: 'Suggestions' });
+    await screen.findByRole('heading', { level: 1, name: 'Library' });
     expect(screen.queryByRole('button', { name: 'Sort now' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Unfiled and To flesh out (Task 20.6)', () => {
+  it('Unfiled hidden when nothing waits', async () => {
+    setup(undefined);
+    await screen.findByRole('heading', { level: 1, name: 'Library' });
+    await screen.findByRole('heading', { name: 'To flesh out' });
+    expect(screen.queryByRole('heading', { name: 'Unfiled' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Nothing waiting. Everything is sorted.')).not.toBeInTheDocument();
+  });
+
+  it('a capture waiting as a suggestion card is not listed in Unfiled', async () => {
+    const d = db();
+    await save(d, 'captures', newCapture(U, { text: 'garden thing', status: 'needs_review' }));
+    d.close();
+    setup(undefined);
+    await screen.findByRole('heading', { name: 'To flesh out' });
+    expect(screen.queryByRole('heading', { name: 'Unfiled' })).not.toBeInTheDocument();
+  });
+
+  it('Unfiled shows a failed capture with Retry', async () => {
+    const d = db();
+    const c = await save(d, 'captures', newCapture(U, { text: 'ring the vet', status: 'failed' }));
+    d.close();
+    const sorting = fakeSorting();
+    setup(sorting);
+    const list = await screen.findByRole('list', { name: 'Unfiled' });
+    expect(within(list).getByText('ring the vet')).toBeVisible();
+    expect(within(list).getByText("Couldn't sort")).toBeVisible();
+    await userEvent.click(within(list).getByRole('button', { name: 'Retry' }));
+    await waitFor(async () => expect((await db().captures.get(c.id))?.status).toBe('unsorted'));
+    await waitFor(() => expect(sorting.sortNow).toHaveBeenCalled());
+  });
+
+  it('after the last capture is filed it says so once, in place of the section', async () => {
+    const d = db();
+    await save(d, 'captures', newCapture(U, { text: 'ring the plumber' }));
+    d.close();
+    setup(undefined);
+    const list = await screen.findByRole('list', { name: 'Unfiled' });
+    await userEvent.click(within(list).getByRole('button', { name: 'Sort as Task' }));
+    expect(await screen.findByText('Nothing waiting. Everything is sorted.')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Unfiled' })).not.toBeInTheDocument();
+  });
+
+  it('shows how many changed notes are waiting', async () => {
+    const d = db();
+    const { item } = await createNote(d, U, '22222222-2222-4222-8222-222222222222', {
+      type: 'note',
+      kind: 'typed',
+      title: '',
+    });
+    await saveDoc(d, '22222222-2222-4222-8222-222222222222', item.id, {
+      html: '<p>need to send the report to Trevor by Friday</p>',
+    });
+    d.close();
+    setup(fakeSorting());
+    expect(await screen.findByText('1 note changed and is waiting for Airhead.')).toBeVisible();
+  });
+
+  it('To flesh out lists workshop items', async () => {
+    const d = db();
+    await save(
+      d,
+      'items',
+      newItem(U, { type: 'idea', title: 'Garden shed', data: { workshop: true } }),
+    );
+    d.close();
+    setup(undefined);
+    const flesh = await screen.findByRole('list', { name: 'To flesh out' });
+    expect(await within(flesh).findByRole('link', { name: 'Garden shed' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/workshop\//),
+    );
   });
 });

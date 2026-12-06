@@ -214,9 +214,7 @@ describe('Suggestions (Task 20.4)', () => {
   it('empty state', async () => {
     renderAt('/suggestions');
     expect(await screen.findByText('Nothing needs you')).toBeVisible();
-    // Manual sorting stays reachable until Library takes it over (Task 20.6).
-    expect(screen.getByRole('heading', { name: 'Waiting to be filed' })).toBeVisible();
-    expect(screen.getByText('Nothing waiting. Everything is sorted.')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Waiting to be filed' })).toBeNull();
     expect(screen.queryByRole('link', { name: /^Done by Airhead/ })).toBeNull();
   });
 

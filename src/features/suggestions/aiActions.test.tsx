@@ -184,12 +184,12 @@ describe('AI actions on Suggestions and Done by Airhead (Tasks 10.6, 20.4)', () 
     });
   });
 
-  it('the capture chip says what was done', async () => {
+  it('the capture chip says what was done (in Library Unfiled)', async () => {
     const d = db();
     const c = await save(d, 'captures', newCapture(U, { text: 'I have 9.5 days left' }));
     d.close();
     await seed({ capture_id: c.id });
-    renderAt('/suggestions');
+    renderAt('/library');
     expect(await screen.findAllByText('Leave left set to 9.5 days')).not.toHaveLength(0);
   });
 });

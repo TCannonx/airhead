@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { lit, sql, userIdFor } from './db.ts';
-import { openDone, openSuggestions, signIn } from './helpers.ts';
+import { openDone, openLibrary, openSuggestions, signIn } from './helpers.ts';
 
 // AI sorting end to end: the app, the real sort-batch Edge Function and the
 // database, with tests/mock-ai standing in for the Anthropic API (it rejects
@@ -16,7 +16,7 @@ async function capture(page: Page, text: string) {
 }
 
 async function sortNow(page: Page) {
-  await openSuggestions(page);
+  await openLibrary(page);
   await page.getByRole('button', { name: 'Sort now' }).click();
 }
 
@@ -45,6 +45,8 @@ test('a leave note becomes an action: booked, seen on the other device, undone',
   // Without an entitlement set, the balance waits for an OK and says why.
   await capture(a, 'I have 9.5 days annual leave left');
   await sortNow(a);
+  // Sort now lives on Library (Unfiled); the questions are on Suggestions.
+  await openSuggestions(a);
   const asks = a.getByRole('list', { name: 'Needs you' });
   await expect(asks.getByText('Leave left set to 9.5 days')).toBeVisible({ timeout: 60_000 });
   await expect(asks.getByText('Set your yearly entitlement first (Settings → Work)')).toBeVisible();
@@ -213,9 +215,9 @@ test('Send to Workshop on a fresh capture: it is in "To flesh out" here and on t
   const a = await (await browser.newContext()).newPage();
   await signIn(a, email);
   await capture(a, 'plan the attic conversion');
-  await openSuggestions(a);
+  await openLibrary(a);
   const row = a
-    .getByRole('list', { name: 'Unsorted' })
+    .getByRole('list', { name: 'Unfiled' })
     .getByRole('listitem')
     .filter({ hasText: 'plan the attic conversion' });
   await row.getByRole('button', { name: 'Send to Workshop' }).click();
@@ -225,7 +227,7 @@ test('Send to Workshop on a fresh capture: it is in "To flesh out" here and on t
   // The other device receives the Workshop note once the first has pushed it.
   const b = await (await browser.newContext()).newPage();
   await signIn(b, email);
-  await openSuggestions(b);
+  await openLibrary(b);
   const fleshB = b
     .getByRole('list', { name: 'To flesh out' })
     .getByRole('link', { name: 'Plan the attic conversion' });
@@ -320,6 +322,7 @@ test('a question asked on A is answered on B; the new task and details reach A; 
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder',
   );
   await sortNow(a);
+  await openSuggestions(a);
   const askedA = a.getByRole('list', { name: 'Needs you' });
   await expect(askedA.getByText('Who are the sandwiches for?', { exact: true })).toBeVisible({
     timeout: 60_000,
@@ -333,6 +336,7 @@ test('a question asked on A is answered on B; the new task and details reach A; 
   });
   await askedB.getByRole('button', { name: 'Work', exact: true }).click();
   await expect(b.getByText('Thanks. Airhead will use that the next time it sorts.')).toBeVisible();
+  await openLibrary(b);
   await b.getByRole('button', { name: 'Sort now' }).click();
   await expect(b.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 60_000 });
 
@@ -384,10 +388,10 @@ test('What Airhead did: waiting before sorting, then every outcome with its word
   const text =
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder';
   await capture(a, text);
-  // Before sorting, the waiting capture and its receipt are listed on Suggestions.
-  await openSuggestions(a);
+  // Before sorting, the waiting capture and its receipt are listed in Library under Unfiled.
+  await openLibrary(a);
   const rowA = a
-    .getByRole('list', { name: 'Unsorted' })
+    .getByRole('list', { name: 'Unfiled' })
     .getByRole('listitem')
     .filter({ hasText: text });
   await rowA.getByText('What Airhead did', { exact: true }).click();

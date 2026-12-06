@@ -6,7 +6,6 @@ import { EmptyState } from '../../ui/EmptyState';
 import { GroupedList, Section } from '../../ui/GroupedList';
 import { ListRow } from '../../ui/ListRow';
 import { SegmentedControl } from '../../ui/SegmentedControl';
-import { ToFleshOut, UnsortedSection } from '../inbox/Waiting';
 import { SuggestionCard } from './SuggestionCard';
 import { useDoneThisWeek, useSuggestions } from './useSuggestions';
 
@@ -22,7 +21,7 @@ const FILTERS = [
 /**
  * Suggestions (Task 20.4): one list of everything that needs you, filtered by
  * kind, and a row to what Airhead did by itself this week. Captures waiting to
- * be filed stay here (temporarily) until Task 20.6 moves them into Library.
+ * be filed are in Library, under Unfiled (Task 20.6).
  */
 export default function SuggestionsPage() {
   const list = useSuggestions();
@@ -103,10 +102,6 @@ export default function SuggestionsPage() {
           </GroupedList>
         </Section>
       )}
-
-      <h2 className="mt-10 mb-3 px-4 text-headline">Waiting to be filed</h2>
-      <UnsortedSection />
-      <ToFleshOut />
     </Page>
   );
 }

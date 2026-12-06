@@ -25,6 +25,12 @@ async function recordCorrection(
   });
 }
 
+/** Puts a capture the AI could not sort back in the queue for the next batch (Task 20.6). */
+export async function retryCapture(db: AirheadDb, captureId: string): Promise<void> {
+  const capture = await db.captures.get(captureId);
+  if (capture?.status === 'failed') await update(db, 'captures', captureId, { status: 'unsorted' });
+}
+
 /** Sorts a capture by hand: creates the item, marks the capture sorted, records a correction. */
 export async function sortCaptureAs(
   db: AirheadDb,

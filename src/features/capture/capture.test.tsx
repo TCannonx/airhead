@@ -87,15 +87,15 @@ describe('Capture tab', () => {
     );
   });
 
-  // Temporary: 20.3 sends unsorted captures to /suggestions; Task 20.6 changes this to /library.
-  it('View opens the unsorted list when not sorted yet', async () => {
+  it('View opens Library, with Unfiled at the top, when not sorted yet', async () => {
     const view = renderCapture();
     await userEvent.type(await screen.findByLabelText('Capture'), 'call the bank');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await userEvent.click(
       within(await screen.findByRole('status')).getByRole('button', { name: 'View' }),
     );
-    await waitFor(() => expect(view.router.state.location.pathname).toBe('/suggestions'));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe('/library'));
+    expect(await screen.findByRole('heading', { name: 'Unfiled' })).toBeVisible();
   });
 
   it('Handwrite opens a new ink note', async () => {
