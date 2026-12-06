@@ -2,6 +2,15 @@
 
 ## Waiting for the user
 
+### Stage 2 ready for device testing on dev
+
+Stage 2 of the second-brain overhaul (Phase 20 in `docs/PLAN.md`) is merged and on dev: four tabs (Capture, Today, Library, Ask) with a gear in the header, a Capture that is only the box and buttons, Today in three sections, one Suggestions page with Done by Airhead and Undo, Unfiled at the top of Library, Settings in three groups with search, and six Labs that are off by default. The last merged PR is #236 and every CI job passed on it, including the e2e sync tests.
+
+1. Work through "Stage 2 — New shell" in `docs/MANUAL-CHECKLIST.md`.
+2. Manual only: the real install on the iPhone, the safe areas with four tabs, and keyboard dictation on iOS.
+
+Live waits for a `v*` tag, as always.
+
 ### Stage 1 ready for device testing on dev
 
 Stage 1 of the second-brain overhaul (Phase 19 in `docs/PLAN.md`) is merged and on dev: handwritten notes on a light paper page with readable ink, background jobs that retry instead of getting lost, AI calls that fail fast, sorting that never runs twice over the same captures, a status row at the top of Settings, and the keep-alive moved to Cloudflare. The slow sync tests now skip only docs-only changes, and run nightly. The final-review fixes (AI failures retried, per-call AI timeouts, a status row that notices a stopped scheduler, a keep-alive that anon may call) are in the same stage.
