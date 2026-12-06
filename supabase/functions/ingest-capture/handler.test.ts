@@ -14,6 +14,7 @@ async function d(fail = false) {
     insert: (row) =>
       fail ? Promise.reject(new Error('db: secret')) : (rows.push(row), Promise.resolve()),
     insertFact: () => Promise.resolve(),
+    removeFact: () => Promise.resolve(),
     upload: () => Promise.resolve(),
   };
   return { rows, deps };

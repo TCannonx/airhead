@@ -1,4 +1,5 @@
 import { type AIClient, callAI, type UsageStore } from '../_shared/ai.ts';
+import { maskSecrets } from '../_shared/brain/secretFact.ts';
 import { buildLinkMessage, LINK_SYSTEM } from '../_shared/prompts/link.v1.ts';
 import { LinkEnrichment } from '../_shared/schemas/history.ts';
 import type { LinkInfo } from './extract.ts';
@@ -89,7 +90,8 @@ export async function enrichLink(
           role: 'user',
           content: buildLinkMessage(
             { title: info.title, url: input.url, text: info.text },
-            input.note.slice(0, 600),
+            // A secret's value never reaches the AI (Task 21.3), even on an old capture.
+            maskSecrets(input.note).slice(0, 600),
           ),
         },
       ],

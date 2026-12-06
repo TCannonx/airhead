@@ -481,3 +481,75 @@ Deno.test('a device-made fact is sent by its label and filed (Task 21.3)', async
   );
   assertEquals(plan.captures, [{ id: 'c1', status: 'sorted' }]);
 });
+
+Deno.test(
+  'a photo caption or a link with a secret is sorted with the value masked (Task 21.3)',
+  async () => {
+    const x = scriptedDb({
+      rpcs: {
+        claim_captures_for_sort: () => ({
+          data: [
+            {
+              id: 'c1',
+              text: 'door code 4821#',
+              url: null,
+              payload: { files: [{ path: 'u/c1.jpg', type: 'image/jpeg' }] },
+            },
+            { id: 'c2', text: 'wifi pw: Blue-Fox-77', url: 'https://router.example', payload: {} },
+          ],
+          error: null,
+        }),
+        hybrid_search_for: () => ({ data: [], error: null }),
+        relevant_facts: () => ({ data: [], error: null }),
+        apply_sort_batch: () => ({
+          data: { items: 4, captures: 2, links: 0, actions: 0 },
+          error: null,
+        }),
+      },
+      table: () => [],
+    });
+    const ai = fakeAI({ results: [sortResult('c1'), sortResult('c2')], digest: null });
+    const embedded: string[] = [];
+    await runSortBatch(
+      {
+        db: x.db,
+        ai: ai.ai,
+        store: usage,
+        embed: (text) => {
+          embedded.push(text);
+          return Promise.resolve(Array.from({ length: 384 }, () => 0));
+        },
+      },
+      USER_A,
+      false,
+    );
+    const requests = JSON.stringify(ai.calls);
+    for (const seen of [requests, JSON.stringify(embedded), JSON.stringify(x.rpcCalls.slice(1))]) {
+      // The plan holds the values only inside the fact items.
+      const outside = seen.replace(/"value":"[^"]*"/g, '');
+      assert(!outside.includes('4821') && !outside.includes('Blue-Fox-77'), outside);
+    }
+    assert(requests.includes('door code •••') && requests.includes('wifi pw: •••'), requests);
+    assert(!requests.includes(' fact=\\"true\\">'), 'a masked capture is sorted as usual');
+    const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+      items: { id: string; type: string; title: string; data: Record<string, unknown> }[];
+      captures: { id: string; text?: string; fact_item_id?: string }[];
+    };
+    const facts = plan.items.filter((i) => i.type === 'fact');
+    assertEquals(
+      facts.map((f) => [f.title, f.data.value]),
+      [
+        ['Door code', '4821#'],
+        ['Wifi pw', 'Blue-Fox-77'],
+      ],
+    );
+    assertEquals(
+      plan.captures.map((c) => [c.id, c.text, c.fact_item_id]),
+      [
+        ['c1', 'door code •••', facts[0]!.id],
+        ['c2', 'wifi pw: •••', facts[1]!.id],
+      ],
+    );
+    assertEquals(plan.items.length > facts.length, true, 'the model items are kept');
+  },
+);

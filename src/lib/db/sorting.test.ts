@@ -50,6 +50,25 @@ describe('manual sorting', () => {
     expect(JSON.stringify(rest)).not.toContain('Blue-Fox-77');
   });
 
+  it('Sort as on a link holding a secret masks the value and sorts it as asked', async () => {
+    const capture = await save(
+      db,
+      'captures',
+      newCapture(USER, {
+        kind: 'link',
+        text: 'wifi pw: Blue-Fox-77',
+        url: 'https://router.example',
+      }),
+    );
+    const item = await sortCaptureAs(db, USER, capture.id, 'note');
+    expect(item).toMatchObject({ type: 'note', title: 'Wifi pw: •••' });
+    const after = await db.captures.get(capture.id);
+    expect(after?.text).toBe('wifi pw: •••');
+    const fact = await db.items.get(String(after?.payload.fact_item_id));
+    expect(fact?.data.value).toBe('Blue-Fox-77');
+    expect(JSON.stringify([after, item])).not.toContain('Blue-Fox-77');
+  });
+
   it('changing an item type records the correction and keeps everything else', async () => {
     const item = await save(
       db,

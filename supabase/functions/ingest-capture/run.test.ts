@@ -8,6 +8,7 @@ async function deps(state: 'live' | 'revoked' | 'limited' = 'live') {
   const hash = await sha256Hex(TOKEN);
   const rows: CaptureRow[] = [];
   const facts: FactRow[] = [];
+  const removed: string[] = [];
   const uploads: { path: string; size: number; mime: string }[] = [];
   let n = 0;
   const d: IngestDeps = {
@@ -23,6 +24,10 @@ async function deps(state: 'live' | 'revoked' | 'limited' = 'live') {
       facts.push(row);
       return Promise.resolve();
     },
+    removeFact: (id) => {
+      removed.push(id);
+      return Promise.resolve();
+    },
     upload: (path, bytes, mime) => {
       uploads.push({ path, size: bytes.length, mime });
       return Promise.resolve();
@@ -30,7 +35,7 @@ async function deps(state: 'live' | 'revoked' | 'limited' = 'live') {
     now: () => new Date('2026-07-15T10:00:00Z'),
     uuid: () => `00000000-0000-4000-8000-00000000000${++n}`,
   };
-  return { d, rows, uploads, facts };
+  return { d, rows, uploads, facts, removed };
 }
 
 Deno.test('a text capture is saved as sent, Unsorted, from the Shortcut', async () => {
@@ -132,9 +137,50 @@ Deno.test('a secret fact from the Shortcut never reaches captures (Task 21.3)', 
     ['Wifi pw', { fact_item_id: '00000000-0000-4000-8000-000000000002' }],
   );
   assertEquals(JSON.stringify(rows).includes('Blue-Fox-77'), false);
+});
 
-  // A link or a photo is never a secret fact (the device's rule).
-  await runIngest(TOKEN, { text: 'wifi pw: Blue-Fox-77', url: 'https://example.com/x' }, d);
-  assertEquals(facts.length, 1);
-  assertEquals(rows[1]!.text, 'wifi pw: Blue-Fox-77');
+Deno.test(
+  'a link or a photo with a secret keeps its words, the value masked (Task 21.3)',
+  async () => {
+    const { d, rows, facts } = await deps();
+    await runIngest(TOKEN, { text: 'wifi pw: Blue-Fox-77', url: 'https://example.com/x' }, d);
+    await runIngest(
+      TOKEN,
+      { text: 'door code 4821#', image: btoa('jpegbytes'), image_type: 'image/jpeg' },
+      d,
+    );
+    assertEquals(
+      rows.map((r) => [r.kind, r.text, r.url]),
+      [
+        ['link', 'wifi pw: •••', 'https://example.com/x'],
+        ['image', 'door code •••', null],
+      ],
+    );
+    assertEquals(
+      facts.map((f) => [f.title, f.data.value, f.capture_id]),
+      [
+        ['Wifi pw', 'Blue-Fox-77', rows[0]!.id],
+        ['Door code', '4821#', rows[1]!.id],
+      ],
+    );
+    assertEquals(
+      rows.map((r) => r.payload.fact_item_id),
+      facts.map((f) => f.id),
+    );
+    const stored = JSON.stringify(rows);
+    assertEquals(stored.includes('Blue-Fox-77') || stored.includes('4821'), false);
+  },
+);
+
+Deno.test('a fact whose capture could not be saved is removed (Task 21.3)', async () => {
+  const { d, facts, removed } = await deps();
+  d.insert = () => Promise.reject(new Error('db down'));
+  let failed = false;
+  try {
+    await runIngest(TOKEN, { text: 'wifi pw: Blue-Fox-77' }, d);
+  } catch {
+    failed = true;
+  }
+  assertEquals(failed, true);
+  assertEquals(removed, [facts[0]!.id]);
 });

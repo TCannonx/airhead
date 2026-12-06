@@ -78,6 +78,8 @@ export function detectSecret(text: string): { label: string; value: string } | n
   const chars = Array.from(value);
   if (chars.length < MIN_VALUE || chars.length > MAX_VALUE) return null;
   if (!/[\d]|[^\p{L}\p{N}]/u.test(value) || CLOCK.test(value)) return null;
+  // A value already masked ("wifi pw: •••") is not a secret any more.
+  if (/^•+$/.test(value)) return null;
 
   const words = label.join(' ');
   return { label: words.charAt(0).toUpperCase() + words.slice(1), value };
@@ -93,23 +95,70 @@ export function hasLink(text: string): boolean {
   return /https?:\/\/[^\s<>"']/i.test(text ?? '');
 }
 
+/** What a masked secret value reads as in a capture's text. */
+export const MASK = '•••';
+
+const LINKS = /https?:\/\/[^\s<>"']+/gi;
+
+/**
+ * The secret in text that may also hold links or several lines (a photo's
+ * caption, a shared link's words): the first line that, with its links taken
+ * out, reads as a secret fact.
+ */
+export function findSecretIn(text: string): { label: string; value: string } | null {
+  for (const raw of (text ?? '').split('\n')) {
+    const line = raw.replace(LINKS, ' ').replace(/\s+/g, ' ').trim();
+    const hit = line ? detectSecret(line) : null;
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** The text with every occurrence of the secret value replaced by MASK. */
+export function maskSecretIn(text: string, secret: { value: string }): string {
+  return secret.value ? text.split(secret.value).join(MASK) : text;
+}
+
+/** The text with every secret it holds masked (findSecretIn, until none is left). */
+export function maskSecrets(text: string): string {
+  let out = text ?? '';
+  for (let i = 0; i < 10; i++) {
+    const hit = findSecretIn(out);
+    if (!hit) break;
+    out = maskSecretIn(out, hit);
+  }
+  return out;
+}
+
 /**
  * The secret in a capture, by the one rule the device and the server share
- * (Task 21.3): text only, never with a photo or a link (a url, or a link in
- * the text).
+ * (Task 21.3), and what the capture's text becomes:
+ * - text only (no photo, no url, no link in the text): the whole text is the
+ *   secret fact, and the capture keeps only its label (`masked` false);
+ * - a photo's caption or a link's words: the secret is found line by line, and
+ *   the capture keeps its words with the value masked (`masked` true).
+ * Either way the value is never kept in the capture.
  */
 export function captureSecret(capture: {
   text: string | null | undefined;
   url?: string | null;
   photo?: boolean;
-}): { label: string; value: string } | null {
+}): { label: string; value: string; text: string; masked: boolean } | null {
   const text = capture.text?.trim() ?? '';
-  if (!text || capture.url || capture.photo || hasLink(text)) return null;
-  return detectSecret(text);
+  if (!text) return null;
+  if (!capture.url && !capture.photo && !hasLink(text)) {
+    const hit = detectSecret(text);
+    return hit ? { ...hit, text: hit.label, masked: false } : null;
+  }
+  const hit = findSecretIn(text);
+  return hit ? { ...hit, text: maskSecretIn(text, hit), masked: true } : null;
 }
 
-/** What may be sent to the AI for a text: the label when it holds a secret, else the text. */
+/**
+ * What may be sent to the AI for a text: the label when the whole text is a
+ * secret fact; otherwise the text with any secret line's value masked.
+ */
 export function redactForAI(text: string): string {
   const hit = detectSecret(text);
-  return hit ? hit.label : text;
+  return hit ? hit.label : maskSecrets(text);
 }

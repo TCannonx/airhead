@@ -213,10 +213,42 @@ describe('secret facts (Task 21.3)', () => {
     }
   });
 
-  it('a photo, a link or an ordinary note is never a secret fact', async () => {
+  it('a photo caption or a shared link with a secret keeps its words, the value masked', async () => {
+    const photo = await createCapture(db, USER, {
+      text: 'door code 4821#',
+      photo: new Blob(['jpegbytes'], { type: 'image/jpeg' }),
+    });
+    expect(photo.capture.kind).toBe('image');
+    expect(photo.capture.text).toBe('door code •••');
+    expect(photo.capture.payload.fact_item_id).toBe(photo.fact?.id);
+    expect(photo.fact).toMatchObject({
+      type: 'fact',
+      title: 'Door code',
+      data: { value: '4821#', secret: true, uses: 0 },
+    });
+
+    const shared = await createCapture(db, USER, {
+      text: 'wifi pw: Blue-Fox-77',
+      url: 'https://router.example/setup',
+    });
+    expect(shared.capture.text).toBe('wifi pw: •••');
+    expect(shared.capture.url).toBe('https://router.example/setup');
+    expect(shared.fact?.data).toEqual({ value: 'Blue-Fox-77', secret: true, uses: 0 });
+
+    // No stored capture, and no other item (the reading item), holds a value.
+    const rest = [
+      ...(await db.captures.toArray()),
+      ...(await db.items.where('type').notEqual('fact').toArray()),
+    ];
+    expect(JSON.stringify(rest)).not.toContain('4821');
+    expect(JSON.stringify(rest)).not.toContain('Blue-Fox-77');
+  });
+
+  it('an ordinary note is never a secret fact', async () => {
     const plain = await createCapture(db, USER, { text: 'call John about the door code tomorrow' });
     expect(plain.fact).toBeNull();
     expect(plain.capture.text).toBe('call John about the door code tomorrow');
+    // A link where the value would be is not a secret.
     const linked = await createCapture(db, USER, {
       text: 'door code https://a.example/x1',
     });

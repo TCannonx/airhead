@@ -49,12 +49,14 @@ export async function answerFollowUp(
       round: f.round,
     },
   });
-  if (secret) {
-    const fact = newSecretFact(userId, secret, capture.id);
-    capture.payload = { ...capture.payload, fact_item_id: fact.id };
+  if (!secret) return save(db, 'captures', capture);
+  const fact = newSecretFact(userId, secret, capture.id);
+  capture.payload = { ...capture.payload, fact_item_id: fact.id };
+  // One local transaction: never a capture pointing at a fact that was not saved.
+  return db.transaction('rw', db.captures, db.items, db.outbox, async () => {
     await save(db, 'items', fact);
-  }
-  return save(db, 'captures', capture);
+    return save(db, 'captures', capture);
+  });
 }
 
 /** Dismisses a question; it counts as a correction ("not useful"). */

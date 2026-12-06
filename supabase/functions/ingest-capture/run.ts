@@ -56,6 +56,8 @@ export interface IngestDeps {
   insert(row: CaptureRow): Promise<void>;
   /** Inserts a secret fact item; called before its capture, so the value is never lost. */
   insertFact(row: FactRow): Promise<void>;
+  /** Soft-deletes a fact whose capture could not be saved (the Shortcut retries). */
+  removeFact(id: string): Promise<void>;
   upload(path: string, bytes: Uint8Array, mime: string): Promise<void>;
   now?: () => Date;
   uuid?: () => string;
@@ -125,10 +127,12 @@ export async function runIngest(
   }
   if (!text && !url && kind !== 'image') return { status: 400, message: 'Nothing to capture.' };
 
-  // A secret fact (Task 21.3): the device's rule, text only.
+  // A secret fact (Task 21.3), the device's rule: text alone becomes the
+  // label; a photo's caption or a link's words keep their words, value masked.
   const secret = captureSecret({ text, url, photo: kind === 'image' });
+  let factId: string | null = null;
   if (secret) {
-    const factId = (deps.uuid ?? (() => crypto.randomUUID()))();
+    factId = (deps.uuid ?? (() => crypto.randomUUID()))();
     await deps.insertFact({
       id: factId,
       user_id: found.user_id,
@@ -140,11 +144,11 @@ export async function runIngest(
       data: { value: secret.value, secret: true, uses: 0 },
       meta_status: 'pending',
     });
-    text = secret.label;
+    text = secret.text;
     payload.fact_item_id = factId;
   }
 
-  await deps.insert({
+  const row: CaptureRow = {
     id,
     user_id: found.user_id,
     kind,
@@ -154,6 +158,13 @@ export async function runIngest(
     source: 'shortcut',
     status: 'unsorted',
     captured_at: (deps.now ?? (() => new Date()))().toISOString(),
-  });
+  };
+  try {
+    await deps.insert(row);
+  } catch (error) {
+    // No fact without its capture: the Shortcut retries and would make a second one.
+    if (factId) await deps.removeFact(factId).catch(() => {});
+    throw error;
+  }
   return { status: 200, message: 'Saved to Airhead.' };
 }

@@ -47,8 +47,16 @@ export async function sortCaptureAs(
 ): Promise<Item | undefined> {
   const capture = await db.captures.get(captureId);
   if (!capture) return undefined;
-  const secret = typeof capture.payload.fact_item_id === 'string' ? null : captureSecret(capture);
-  if (secret) {
+  const files = capture.payload.files;
+  const secret =
+    typeof capture.payload.fact_item_id === 'string'
+      ? null
+      : captureSecret({
+          text: capture.text,
+          url: capture.url,
+          photo: capture.kind === 'image' || (Array.isArray(files) && files.length > 0),
+        });
+  if (secret && !secret.masked) {
     const fact = newSecretFact(userId, secret, capture.id);
     return db.transaction('rw', db.items, db.captures, db.corrections, db.outbox, async () => {
       const saved = await save(db, 'items', fact);
@@ -60,6 +68,17 @@ export async function sortCaptureAs(
       });
       await recordCorrection(db, userId, capture.id, { status: capture.status }, { type: 'fact' });
       return saved;
+    });
+  }
+  if (secret) {
+    // A link's words or a photo's caption: the fact is saved, the capture keeps
+    // its words with the value masked, and is sorted as asked.
+    const fact = newSecretFact(userId, secret, capture.id);
+    capture.payload = { ...capture.payload, fact_item_id: fact.id };
+    capture.text = secret.text;
+    await db.transaction('rw', db.items, db.captures, db.outbox, async () => {
+      await save(db, 'items', fact);
+      await update(db, 'captures', capture.id, { text: secret.text, payload: capture.payload });
     });
   }
   const item = await save(

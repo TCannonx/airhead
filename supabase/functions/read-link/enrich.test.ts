@@ -70,6 +70,23 @@ Deno.test('a readable page: one small call, the page as data, minutes from code'
   assertEquals(link.why_saved, fx.output.why_saved);
 });
 
+Deno.test('a secret in the words around the link never reaches the AI (Task 21.3)', async () => {
+  const { client, calls } = ai(fx.output);
+  await enrichLink(
+    { ai: client, usage },
+    {
+      userId: USER,
+      url: 'https://router.example/setup',
+      note: 'wifi pw: Blue-Fox-77',
+      info: read,
+      fetched: { status: 'ok' },
+    },
+  );
+  const sent = JSON.stringify(calls);
+  assertEquals(sent.includes('Blue-Fox-77'), false);
+  assertStringIncludes(sent, 'wifi pw: •••');
+});
+
 Deno.test('no words around the link: why_saved stays empty', async () => {
   const { client } = ai(fx.output);
   const link = await enrichLink(

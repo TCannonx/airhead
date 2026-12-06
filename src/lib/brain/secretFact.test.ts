@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { captureSecret, detectSecret, hasLink, maskValue, redactForAI } from './secretFact';
+import {
+  captureSecret,
+  detectSecret,
+  findSecretIn,
+  hasLink,
+  maskSecretIn,
+  maskSecrets,
+  maskValue,
+  redactForAI,
+} from './secretFact';
 
 describe('detectSecret', () => {
   it.each([
@@ -39,16 +48,43 @@ describe('detectSecret', () => {
 });
 
 describe('captureSecret (one rule for the device and the server)', () => {
-  it('finds a secret in text only, never with a photo or a link', () => {
+  it('plain text becomes the label; a caption or link words keep their words, value masked', () => {
     expect(captureSecret({ text: 'door code 4821#' })).toEqual({
       label: 'Door code',
       value: '4821#',
+      text: 'Door code',
+      masked: false,
     });
-    expect(captureSecret({ text: 'door code 4821#', url: 'https://a.example' })).toBeNull();
-    expect(captureSecret({ text: 'door code 4821#', photo: true })).toBeNull();
+    expect(captureSecret({ text: 'door code 4821#', photo: true })).toEqual({
+      label: 'Door code',
+      value: '4821#',
+      text: 'door code •••',
+      masked: true,
+    });
+    expect(
+      captureSecret({ text: 'wifi pw: Blue-Fox-77', url: 'https://router.example' })?.text,
+    ).toBe('wifi pw: •••');
+    expect(captureSecret({ text: 'router https://a.example/x1\nwifi pw: Blue-Fox-77' })?.text).toBe(
+      'router https://a.example/x1\nwifi pw: •••',
+    );
     expect(captureSecret({ text: 'wifi pw https://a.example/x1' })).toBeNull();
+    expect(captureSecret({ text: 'nice view', photo: true })).toBeNull();
     expect(captureSecret({ text: null })).toBeNull();
     expect(hasLink('see http://x.example')).toBe(true);
     expect(hasLink('Blue-Fox-77')).toBe(false);
+  });
+
+  it('a masked value is never found again, and maskSecrets masks every secret line', () => {
+    expect(detectSecret('wifi pw: •••')).toBeNull();
+    expect(findSecretIn('photo of the hall\nalarm PIN is 9921')).toEqual({
+      label: 'Alarm PIN',
+      value: '9921',
+    });
+    expect(maskSecretIn('code 4821# and again 4821#', { value: '4821#' })).toBe(
+      'code ••• and again •••',
+    );
+    expect(maskSecrets('door code 4821#\nwifi pw: Blue-Fox-77\nbuy milk')).toBe(
+      'door code •••\nwifi pw: •••\nbuy milk',
+    );
   });
 });

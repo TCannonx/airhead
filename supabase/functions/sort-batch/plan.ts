@@ -66,7 +66,7 @@ export interface PlanContext {
    * gets one new fact item whose data.value comes from here, never from the
    * model; a device-made one gets its fact item filed (a MetaUpdate).
    */
-  secrets?: Map<string, { label: string; value: string }>;
+  secrets?: Map<string, { label: string; value: string; text?: string; masked?: boolean }>;
   factItems?: Map<string, string>;
 }
 
@@ -934,8 +934,11 @@ export function planSort(
 
   /** Captures the server guard rewrote: their new text and fact item (Task 21.3). */
   const factCaptures = new Map<string, { text: string; fact_item_id: string }>();
+  // A masked secret (a photo's caption, a link's words) is sorted as usual;
+  // only a text-only one is the fact itself.
   const isFact = (captureId: string) =>
-    !!ctx.secrets?.has(captureId) || !!ctx.factItems?.has(captureId);
+    (!!ctx.secrets?.has(captureId) && !ctx.secrets.get(captureId)?.masked) ||
+    !!ctx.factItems?.has(captureId);
 
   /**
    * A quick fact's capture (Task 21.3): the model saw only the label, so its
@@ -944,8 +947,15 @@ export function planSort(
    * a device-made fact is already there. Either is filed by the meta.
    */
   const sortFact = (captureId: string, r: SortAnswer['results'][number] | null) => {
+    addSecretFact(captureId);
+    if (r) fileCapture(r, captureId, false);
+    status.set(captureId, 'sorted');
+  };
+
+  /** The fact item for a secret the server guard found; its value comes from the guard. */
+  const addSecretFact = (captureId: string) => {
     const secret = ctx.secrets?.get(captureId);
-    if (secret && !ctx.factItems?.has(captureId)) {
+    if (secret && !ctx.factItems?.has(captureId) && !factCaptures.has(captureId)) {
       const id = crypto.randomUUID();
       items.push({
         id,
@@ -969,10 +979,11 @@ export function planSort(
         about: null,
         meta_status: 'pending',
       });
-      factCaptures.set(captureId, { text: secret.label, fact_item_id: id });
+      factCaptures.set(captureId, {
+        text: secret.masked && secret.text ? secret.text : secret.label,
+        fact_item_id: id,
+      });
     }
-    if (r) fileCapture(r, captureId, false);
-    status.set(captureId, 'sorted');
   };
 
   for (const r of result.results) {
@@ -1186,6 +1197,9 @@ export function planSort(
     else toWorkshop(id, text, 'unmapped');
     status.set(id, 'sorted');
   }
+
+  // A masked secret's capture was sorted as usual; its fact is added last.
+  for (const id of captureIds) if (ctx.secrets?.get(id)?.masked) addSecretFact(id);
 
   return {
     items,

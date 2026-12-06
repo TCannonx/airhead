@@ -70,10 +70,13 @@ export async function createCapture(
   input: CaptureInput,
   options: { now?: Date } = {},
 ): Promise<CaptureResult> {
-  const text = input.text?.trim() || null;
-  // A secret fact (Task 21.3): text only, never with a photo or a link.
-  const secret = captureSecret({ text, url: input.url, photo: !!input.photo });
-  if (secret) return saveSecretFact(db, userId, secret);
+  const typed = input.text?.trim() || null;
+  // A secret fact (Task 21.3). Text alone: the capture is the fact and keeps
+  // only its label. A photo's caption or a link's words: the capture is saved
+  // as usual, with the value masked, and the fact is saved beside it.
+  const secret = captureSecret({ text: typed, url: input.url, photo: !!input.photo });
+  if (secret && !secret.masked) return saveSecretFact(db, userId, secret);
+  const text = secret ? secret.text : typed;
   // "AL 14–18 July": a leave booking to propose, not an event (Task 4.6).
   const leave =
     text && !input.url ? parseLeave(text, options.now ?? new Date(), DEFAULT_TIME_ZONE) : null;
@@ -135,7 +138,15 @@ export async function createCapture(
       files: [{ id: file.id, path: file.path, mime: file.mime, size: file.size }],
     };
   }
-  const saved = await save(db, 'captures', capture);
+  const maskedFact = secret ? newSecretFact(userId, secret, capture.id) : null;
+  if (maskedFact) capture.payload = { ...capture.payload, fact_item_id: maskedFact.id };
+  const saved = maskedFact
+    ? await db.transaction('rw', db.captures, db.items, db.outbox, async () => {
+        const c = await save(db, 'captures', capture);
+        await save(db, 'items', maskedFact);
+        return c;
+      })
+    : await save(db, 'captures', capture);
 
   if (urls.length) {
     const reading = await db.items
@@ -175,7 +186,12 @@ export async function createCapture(
     ruleItem = await save(db, 'items', ruleItemFor(rule, userId, saved.id, text));
     await update(db, 'learned_rules', rule.id, { hits: rule.hits + 1 });
   }
-  return { capture: saved, event, ruleItem, fact: null };
+  return {
+    capture: saved,
+    event,
+    ruleItem,
+    fact: maskedFact ? ((await db.items.get(maskedFact.id)) ?? null) : null,
+  };
 }
 
 /**

@@ -7,7 +7,7 @@ import { SortResult } from '../_shared/schemas/sort.ts';
 import { leaveYearFor } from '../_shared/leave/engine.ts';
 import { readWork } from '../_shared/leave/work.ts';
 import { readFiling, readQuestions } from '../_shared/brain/brainSettings.ts';
-import { captureSecret, redactForAI } from '../_shared/brain/secretFact.ts';
+import { captureSecret, hasLink, redactForAI } from '../_shared/brain/secretFact.ts';
 import { supabaseHistoryStore } from '../_shared/history/store.ts';
 import { type ActionContext, type BookingRow, type ItemRow } from './actions.ts';
 import { type CandidateRow, pickCandidates } from './candidates.ts';
@@ -323,7 +323,7 @@ async function sortClaimed(
                   text: c.text ?? '',
                   url: c.url,
                   // A quick fact whose value is hidden: meta only (Task 21.3).
-                  fact: secrets.has(c.id) || factItems.has(c.id),
+                  fact: (secrets.has(c.id) && !secrets.get(c.id)!.masked) || factItems.has(c.id),
                   answer: answer
                     ? {
                         question: answer.question,
@@ -455,27 +455,32 @@ type BatchCapture = { id: string; text: string | null; url: string | null; paylo
  */
 export function guardSecrets(captures: BatchCapture[]): {
   batch: BatchCapture[];
-  secrets: Map<string, { label: string; value: string }>;
+  secrets: Map<string, { label: string; value: string; text: string; masked: boolean }>;
   factItems: Map<string, string>;
 } {
-  const secrets = new Map<string, { label: string; value: string }>();
+  const secrets = new Map<
+    string,
+    { label: string; value: string; text: string; masked: boolean }
+  >();
   const factItems = new Map<string, string>();
   const batch = captures.map((c) => {
+    const files = (c.payload as { files?: unknown } | null)?.files;
+    const photo = Array.isArray(files) && files.length > 0;
+    const linked = !!c.url || photo || hasLink(c.text ?? '');
     const factId = (c.payload as { fact_item_id?: unknown } | null)?.fact_item_id;
     if (typeof factId === 'string' && factId) {
-      factItems.set(c.id, factId);
+      // A device-made fact: a text-only capture is the fact itself (its text is
+      // the label); a photo or a link was saved with its value masked and is
+      // sorted as usual.
+      if (!linked) factItems.set(c.id, factId);
       return { ...c, text: c.text === null ? null : redactForAI(c.text) };
     }
-    // The device's rule (captureSecret): text only, never with a photo or a link.
-    const files = (c.payload as { files?: unknown } | null)?.files;
-    const hit = captureSecret({
-      text: c.text,
-      url: c.url,
-      photo: Array.isArray(files) && files.length > 0,
-    });
-    if (!hit) return c;
+    // The device's rule (captureSecret): text alone becomes the label; a
+    // photo's caption or a link's words keep their words, the value masked.
+    const hit = captureSecret({ text: c.text, url: c.url, photo });
+    if (!hit) return c.text === null ? c : { ...c, text: redactForAI(c.text) };
     secrets.set(c.id, hit);
-    return { ...c, text: hit.label };
+    return { ...c, text: hit.text };
   });
   return { batch, secrets, factItems };
 }
