@@ -1884,3 +1884,14 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **Pointers.** The fact card's Change, the Check-up's "open memory" fix and a work-setting proposal's Change open `/settings/ai`, `/settings/ai` and `/settings/work`; a prep-rule proposal opens `/settings/calendars`.
 - **Not changed:** the sort-batch reasons that say `(Settings → Work)` (in `supabase/functions/sort-batch/actions.ts`, asserted by Deno and e2e tests); the page is now called Work and leave. Flagged for a later copy pass.
 - **Sync specs** (`tests/e2e-sync`) were edited for the new paths and are not run locally; CI runs them.
+
+## 2026-12-06 · Stage 2 final review fixes (I1–I5, M1–M6)
+
+- **I1.** The `evening_review` nudge opens `/today` (Tasks carries open and overdue tasks). It stays core and ungated; `/review` stays behind `weekly_review`.
+- **I2.** `LabRoute` takes one Lab or a list and opens when any is on (`labRouteOpen`). `/insights` opens with `insights`, `weekly_review` or `plan_costs` (`INSIGHTS_LABS`). Insights shows "This week" with `weekly_review`, Planner costs with `plan_costs`, Patterns, Success measures, Notes handled, AI usage and Where I worked with `insights`; Scout cards and Memory check-up keep their own Labs. The weekly-review push keeps `/insights`. The Labs page links "Open the weekly review" and "Open Planner costs" to Insights.
+- **I3.** Spec §13 wins over the plan: person and topic pages stay core (`pageNeedsLab`). `/library/pages/:id` is no longer wrapped in `LabRoute`; `PageView` redirects only project, place and series pages to Labs, and a core page's back link goes to Library while the Lab is off. The Library Pages row and item Pages links follow the Lab. The Lab's label stays "Pages and Topics" (tests and e2e use it); its description now says people and topics stay on.
+- **I4, M5.** Today keeps a quiet "Nothing needs you · Done by Airhead" row (to `/suggestions/done`) when there are no cards. Suggestions always shows its Done by Airhead row ("no changes yet" at 0) and has a back link to Today.
+- **I5.** `captureViewPath`: the item made from the capture, else the first live item an `ai_action` of it targets, else `/library?capture=<id>`, where Library shows `CapturePanel` (text, status chip, the existing `Receipt` opened by default, Close). The made-item step comes first because it was the existing behaviour and the item page shows the receipt.
+- **M1.** `Toast` pauses while a mouse is over it or focus is inside it. Capture picks `UNDO_TOAST_MS` (8 s) for the instant-event Undo and keeps 4 s for "Saved · View"; other Undo toasts already use the 8 s default.
+- **M3.** Today renders no section until `useToday()` resolves (no skeleton pattern exists for Today).
+- **Push targets.** `src/app/pushTargets.test.ts` lists every in-app push url, cross-checks the list against the function sources, and asserts each matches a route that is core or opens with the Lab that gates its job.

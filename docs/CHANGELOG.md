@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- fix: Stage 2 final review: the evening review push opens Today; Weekly review and Planner costs open Insights on their own; person and topic pages stay core and Pages links follow the Lab; Today and Suggestions always lead to Done by Airhead; every capture has a receipt screen (`/library?capture=`); toasts pause on hover and focus, Undo keeps 8 s; Dictate says it is listening; Today waits for the day before showing sections; Suggestions goes back to Today; more Notifications search words; a test that every push url opens a real page
 - release: Stage 2 (new shell) on dev: test matrix rows, manual checklist section and BLOCKERS entry (Task 20.8)
 - feat(settings): Settings is three groups (Your second brain, Your day, Data and more) with search, an Account card, the system status row, current values on every row and eight sub-pages; the monthly AI budget moves to Airhead and AI, Scout and Check-up sit under their Labs, Work and leave links to the leave page and holds the location picker, the AI limit message points to Settings › Airhead and AI (Task 20.7)
 - feat(library): Library gets Unfiled (captures waiting to be filed, Sort now, Sort as, Retry, changed-notes count) at the top and To flesh out below it; the Inbox feature folder goes, Suggestions no longer lists waiting captures, the Saved toast's View opens Library when there is no item yet (Task 20.6)
