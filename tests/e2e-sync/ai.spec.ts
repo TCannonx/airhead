@@ -45,6 +45,8 @@ test('a leave note becomes an action: booked, seen on the other device, undone',
   // Without an entitlement set, the balance waits for an OK and says why.
   await capture(a, 'I have 9.5 days annual leave left');
   await sortNow(a);
+  // Sort now lives on Library (Unfiled); the questions are on Suggestions.
+  await openSuggestions(a);
   const asks = a.getByRole('list', { name: 'Needs you' });
   await expect(asks.getByText('Leave left set to 9.5 days')).toBeVisible({ timeout: 60_000 });
   await expect(asks.getByText('Set your yearly entitlement first (Settings → Work)')).toBeVisible();
@@ -320,6 +322,7 @@ test('a question asked on A is answered on B; the new task and details reach A; 
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder',
   );
   await sortNow(a);
+  await openSuggestions(a);
   const askedA = a.getByRole('list', { name: 'Needs you' });
   await expect(askedA.getByText('Who are the sandwiches for?', { exact: true })).toBeVisible({
     timeout: 60_000,
