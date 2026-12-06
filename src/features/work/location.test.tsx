@@ -49,9 +49,9 @@ afterEach(() => {
 });
 
 describe('work location (Task 4.7)', () => {
-  it('Today shows the usual location and changes it in one tap', async () => {
+  it('the side panel shows the usual location and changes it in one tap', async () => {
     const user = userEvent.setup();
-    renderAt('/today');
+    renderAt('/library', 1440);
     const chip = await screen.findByRole('button', { name: 'Work location: Office. Change' });
     await user.click(chip);
     const choices = screen.getByRole('group', { name: 'Where are you working?' });

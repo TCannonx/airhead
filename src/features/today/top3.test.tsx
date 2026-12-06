@@ -71,7 +71,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('Top 3 and carry-over prompts (Task 5.8)', () => {
+describe('Top 3 and carry-over (Tasks 5.8, 20.5)', () => {
   it('finds yesterday’s unfinished Top 3 and due tasks', () => {
     const items = [
       newItem(U, { type: 'task', title: 'a', top3_date: '2026-07-14' }),
@@ -96,25 +96,12 @@ describe('Top 3 and carry-over prompts (Task 5.8)', () => {
     ).toBeInTheDocument();
   });
 
-  it('morning cards: Today carries over (counting it), Done and Drop close it', async () => {
-    const user = userEvent.setup();
+  it('yesterday’s unfinished tasks are overdue in Tasks', async () => {
     renderAt('/today');
-    const cards = await screen.findByRole('list', { name: 'From yesterday' });
-    expect(within(cards).getAllByRole('listitem')).toHaveLength(2);
-
-    await user.click(within(cards).getByRole('button', { name: 'Today: From yesterday' }));
-    await waitFor(async () =>
-      expect(await get(id(5))).toMatchObject({ top3_date: '2026-07-15', carry_count: 2 }),
-    );
-    await user.click(
-      within(screen.getByRole('list', { name: 'From yesterday' })).getByRole('button', {
-        name: 'Drop: Due yesterday',
-      }),
-    );
-    await waitFor(() =>
-      expect(screen.queryByRole('list', { name: 'From yesterday' })).not.toBeInTheDocument(),
-    );
-    expect((await get(id(6)))?.status).toBe('dropped');
+    const tasks = await screen.findByRole('list', { name: 'Tasks' });
+    for (const title of ['From yesterday', 'Due yesterday'])
+      expect(within(tasks).getByText(new RegExp(title)).closest('li')).toHaveTextContent('Overdue');
+    expect(screen.queryByRole('list', { name: 'From yesterday' })).not.toBeInTheDocument();
   });
 
   it('removing from Top 3 on Today', async () => {

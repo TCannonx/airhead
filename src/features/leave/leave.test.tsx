@@ -41,23 +41,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('leave on Today and the Work screen (Task 4.6)', () => {
-  it('Today shows the counter and books a captured "AL 14–18 July" as planned leave', async () => {
+describe('leave on Today and the Work screen (Tasks 4.6, 20.5)', () => {
+  it('Today offers a captured "AL 14–18 July" as a suggestion; Accept books it as planned leave', async () => {
     const d = db();
     await createCapture(d, U, { text: 'AL 14–18 July' });
     d.close();
     const user = userEvent.setup();
     renderAt('/today');
 
-    expect(await screen.findByText('Leave: 21 days left')).toBeInTheDocument();
-    const cards = await screen.findByRole('list', { name: 'Leave to book' });
-    expect(within(cards).getByText('Annual leave: 14 Jul – 18 Jul 2026')).toBeInTheDocument();
-    await user.click(within(cards).getByRole('button', { name: 'Book as planned' }));
+    expect(screen.queryByText(/Leave: /)).not.toBeInTheDocument();
+    const cards = await screen.findByRole('list', { name: 'Suggestions' });
+    expect(within(cards).getByText(/^Book annual leave: 14 Jul/)).toBeInTheDocument();
+    await user.click(await within(cards).findByRole('button', { name: /^Accept/ }));
 
-    // Tue 14 to Sat 18 July: four working days.
-    expect(await screen.findByText('Leave: 17 days left')).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole('list', { name: 'Leave to book' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('list', { name: 'Suggestions' })).not.toBeInTheDocument(),
     );
     const x = db();
     const [b] = await x.leave_bookings.toArray();
@@ -133,8 +131,8 @@ describe('leave on Today and the Work screen (Task 4.6)', () => {
       { ...DEFAULT_WORK_SETTINGS, entitlement: 20 },
     );
     d.close();
-    renderAt('/today');
-    expect(await screen.findByText('Leave: 15 days left')).toBeInTheDocument();
+    renderAt('/work');
+    expect(await screen.findByLabelText('Leave balance')).toHaveTextContent(/^15 days left/);
     expect(
       screen.getByText(
         '10 days would be lost on 30 November unless booked (only 5 days carry over).',

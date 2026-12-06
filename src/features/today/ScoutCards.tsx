@@ -13,7 +13,7 @@ import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
  * Accept (creates the proposed task or event) or Dismiss. "Scout now" runs
  * Scout on demand (online, one AI call at most).
  */
-export default function ScoutCards() {
+export default function ScoutCards({ title = 'Ideas' }: { title?: string }) {
   const db = useDb();
   const { services, user } = useAuth();
   const online = useOnline();
@@ -41,7 +41,7 @@ export default function ScoutCards() {
   if (!cards || (cards.length === 0 && !scout)) return null;
   return (
     <Section
-      title="Ideas"
+      title={title}
       label="Ideas from Scout"
       action={
         scout && (

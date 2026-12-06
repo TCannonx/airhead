@@ -93,7 +93,7 @@ describe('instant events on the Capture tab', () => {
     renderAt('/today');
     const cards = await screen.findByRole('list', { name: 'Suggestions' });
     expect(within(cards).getByText(/Call the bank/)).toBeVisible();
-    await userEvent.click(within(cards).getByRole('button', { name: 'Add to calendar' }));
+    await userEvent.click(await within(cards).findByRole('button', { name: /^Accept/ }));
     await waitFor(() =>
       expect(screen.queryByRole('list', { name: 'Suggestions' })).not.toBeInTheDocument(),
     );
@@ -109,7 +109,9 @@ describe('instant events on the Capture tab', () => {
     );
     renderAt('/today');
     const cards = (await screen.findAllByRole('list', { name: 'Suggestions' }))[0];
-    await userEvent.click(within(cards as HTMLElement).getByRole('button', { name: 'Dismiss' }));
+    await userEvent.click(
+      await within(cards as HTMLElement).findByRole('button', { name: /^Dismiss/ }),
+    );
     await waitFor(async () => {
       const [event] = await db().items.where('type').equals('event').toArray();
       expect(event?.status).toBe('dropped');

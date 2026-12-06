@@ -121,9 +121,13 @@ describe('AppLayout', () => {
     },
   );
 
-  it('Today reaches Calendar on the phone until Events links to it', () => {
+  it('Today reaches Calendar from the Events header, not a header button', async () => {
     renderAt(390, '/today');
-    expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute('href', '/calendar');
+    expect(await screen.findByRole('link', { name: 'Calendar ›' })).toHaveAttribute(
+      'href',
+      '/calendar',
+    );
+    expect(screen.queryByRole('link', { name: 'Calendar' })).not.toBeInTheDocument();
   });
 
   it('badge counts suggestions and unfiled', async () => {

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useDb } from '../../lib/db/context';
 import { update } from '../../lib/db/repository';
@@ -10,95 +11,89 @@ import { cx } from '../../ui/cx';
 import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 import { IconButton } from '../../ui/IconButton';
 import StartNotesButton from '../notes/StartNotesButton';
+import { SuggestionCard } from '../suggestions/SuggestionCard';
+import { useSuggestions } from '../suggestions/useSuggestions';
 import { hhmmOf, slotTimes, type TodayView, type TopTask } from './useToday';
 
-export function BriefLines({ view }: { view: TodayView }) {
-  if (!view.brief?.content.reflection) return null;
-  return (
-    <p aria-label="Morning brief" className="mb-6 px-1 text-headline font-normal text-fg">
-      {view.brief.content.reflection}
-    </p>
-  );
+/** The planner's one-line prep per event (brief.prep), by the event's item id. */
+function prepByItem(view: TodayView): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const p of view.brief?.content.prep ?? [])
+    if (p.item_id && !m.has(p.item_id)) m.set(p.item_id, p.text);
+  return m;
 }
 
-/** What the planner decided for today (Task 15.2), with the "Left out" line. */
-export function PlanLines({ view }: { view: TodayView }) {
+/**
+ * Plan lines that name no event (the plan's prepare, clash, ready and read
+ * lines) as one footnote. Lines that match an event show under it instead.
+ */
+function planFootnote(view: TodayView): string | null {
   const plan = view.brief?.content.plan;
   if (!plan) return null;
-  const empty =
-    !plan.prepare_now.length &&
-    !plan.clashes.length &&
-    !plan.surfacing.length &&
-    !plan.reading &&
-    !plan.left_out;
-  if (empty) return null;
-  return (
-    <Section title="From your plan" className="mb-6">
-      <GroupedList label="From your plan">
-        {plan.prepare_now.length > 0 && (
-          <GroupedListItem>
-            <p className="text-body">Prepare: {plan.prepare_now.join(', ')}</p>
-          </GroupedListItem>
-        )}
-        {plan.clashes.map((c, i) => (
-          <GroupedListItem key={`c${i}`}>
-            <p className="text-body">Clash: {c}</p>
-          </GroupedListItem>
-        ))}
-        {plan.surfacing.map((s) => (
-          <GroupedListItem key={s.item_id}>
-            <Link to={`/library/item/${s.item_id}`} className="text-body text-accent">
-              Ready today: {s.title}
-            </Link>
-          </GroupedListItem>
-        ))}
-        {plan.reading && (
-          <GroupedListItem>
-            <Link to={`/library/item/${plan.reading.item_id}`} className="text-body text-accent">
-              Read: {plan.reading.title}
-            </Link>
-          </GroupedListItem>
-        )}
-        {plan.left_out && (
-          <GroupedListItem>
-            <p className="text-footnote text-fg-muted">{plan.left_out}</p>
-          </GroupedListItem>
-        )}
-      </GroupedList>
-    </Section>
-  );
+  const parts = [
+    ...(plan.prepare_now.length ? [`Prepare: ${plan.prepare_now.join(', ')}`] : []),
+    ...plan.clashes.map((c) => `Clash: ${c}`),
+    ...plan.surfacing.map((x) => `Ready today: ${x.title}`),
+    ...(plan.reading ? [`Read: ${plan.reading.title}`] : []),
+    ...(plan.left_out ? [plan.left_out] : []),
+  ];
+  return parts.length ? `From your plan: ${parts.join(' · ')}` : null;
 }
 
 export function TodayEvents({ view, compact = false }: { view: TodayView; compact?: boolean }) {
-  if (view.events.length === 0) return null;
+  const prep = prepByItem(view);
+  const note = planFootnote(view);
   return (
-    <Section title="Today" className={compact ? 'mb-6' : undefined}>
+    <Section
+      title="Events"
+      className={compact ? 'mb-6' : undefined}
+      action={
+        <Link
+          to="/calendar"
+          className="-mr-2 inline-flex min-h-11 items-center px-2 text-footnote font-medium text-accent"
+        >
+          Calendar ›
+        </Link>
+      }
+      footer={note}
+    >
       <GroupedList label="Today's events">
-        {view.events.map((e) => (
-          <GroupedListItem key={e.id} className="flex min-h-11 items-center gap-3 py-2">
-            <span className="w-14 shrink-0 text-footnote text-fg-muted tabular-nums">
-              {e.allDay ? 'All day' : hhmmOf(e.start)}
-            </span>
-            <span
-              aria-hidden="true"
-              className="h-5 w-1 shrink-0 rounded-full"
-              style={{ background: e.color }}
-            />
-            <span className="min-w-0 flex-1 text-body break-words">{e.title}</span>
-            {e.extendedProps.itemId && (
-              <StartNotesButton
-                eventKey={
-                  e.extendedProps.occurrence
-                    ? `${e.extendedProps.itemId}|${e.extendedProps.occurrence}`
-                    : e.extendedProps.itemId
-                }
-                title={e.title}
-                date={view.date}
-                className={buttonClasses('plain', 'sm', '-mr-2')}
-              />
-            )}
+        {view.events.length === 0 && (
+          <GroupedListItem>
+            <p className="text-body text-fg-muted">No events today.</p>
           </GroupedListItem>
-        ))}
+        )}
+        {view.events.map((e) => {
+          const line = e.extendedProps.itemId ? prep.get(e.extendedProps.itemId) : undefined;
+          return (
+            <GroupedListItem key={e.id} className="flex min-h-11 items-center gap-3 py-2">
+              <span className="w-14 shrink-0 text-footnote text-fg-muted tabular-nums">
+                {e.allDay ? 'All day' : hhmmOf(e.start)}
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-5 w-1 shrink-0 rounded-full"
+                style={{ background: e.color }}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-body break-words">{e.title}</span>
+                {line && <span className="block text-footnote text-fg-muted">{line}</span>}
+              </span>
+              {e.extendedProps.itemId && (
+                <StartNotesButton
+                  eventKey={
+                    e.extendedProps.occurrence
+                      ? `${e.extendedProps.itemId}|${e.extendedProps.occurrence}`
+                      : e.extendedProps.itemId
+                  }
+                  title={e.title}
+                  date={view.date}
+                  className={buttonClasses('plain', 'sm', '-mr-2')}
+                />
+              )}
+            </GroupedListItem>
+          );
+        })}
       </GroupedList>
     </Section>
   );
@@ -125,7 +120,17 @@ function Done({ item }: { item: Item }) {
   );
 }
 
-function TopRow({ t, date, compact }: { t: TopTask; date: string; compact: boolean }) {
+function TopRow({
+  t,
+  date,
+  compact,
+  overdue,
+}: {
+  t: TopTask;
+  date: string;
+  compact: boolean;
+  overdue: boolean;
+}) {
   const db = useDb();
   const blocked = !!t.item.start_at;
   return (
@@ -140,6 +145,7 @@ function TopRow({ t, date, compact }: { t: TopTask; date: string; compact: boole
         >
           {t.item.title}
         </p>
+        {overdue && <p className="text-footnote text-danger">Overdue</p>}
         {t.why && <p className="text-footnote text-fg-muted">{t.why}</p>}
         {t.item.status === 'open' &&
           (blocked ? (
@@ -178,57 +184,118 @@ function TopRow({ t, date, compact }: { t: TopTask; date: string; compact: boole
   );
 }
 
-export function Top3({ view, compact = false }: { view: TodayView; compact?: boolean }) {
+const SHOWN = 5;
+
+/** Tasks (Task 20.5): Top 3, due today, then overdue, with a done count and "N more". */
+export function TodayTasks({ view, compact = false }: { view: TodayView; compact?: boolean }) {
+  const [all, setAll] = useState(false);
+  const entries = view.tasks;
+  const done = entries.filter((e) => e.item.status === 'done').length;
+  const shown = all ? entries : entries.slice(0, SHOWN);
+  const more = entries.length - shown.length;
   return (
     <Section
-      title="Top 3"
+      title="Tasks"
       className={compact ? 'mb-6' : undefined}
-      footer={
-        !view.brief && !compact
-          ? 'Picked on this device (overdue, due today, then what keeps slipping) until the morning brief arrives.'
-          : undefined
+      action={
+        entries.length > 0 ? (
+          <span className="text-footnote text-fg-muted">{done} done</span>
+        ) : undefined
       }
     >
-      {view.top3.length === 0 ? (
+      {entries.length === 0 ? (
         <GroupedList>
           <GroupedListItem>
             <p className="text-body text-fg-muted">Nothing pressing today.</p>
           </GroupedListItem>
         </GroupedList>
       ) : (
-        <GroupedList label="Top 3">
-          {view.top3.map((t) => (
-            <TopRow key={t.item.id} t={t} date={view.date} compact={compact} />
-          ))}
-        </GroupedList>
+        <>
+          <GroupedList label="Tasks">
+            {shown.map((e) =>
+              e.top ? (
+                <TopRow
+                  key={e.item.id}
+                  t={e.top}
+                  overdue={e.overdue}
+                  date={view.date}
+                  compact={compact}
+                />
+              ) : (
+                <GroupedListItem key={e.item.id} className="flex items-center gap-2 py-2">
+                  <Done item={e.item} />
+                  <Link
+                    to={`/library/item/${e.item.id}`}
+                    className={cx(
+                      'min-w-0 flex-1 py-1 text-body break-words hover:text-accent',
+                      e.item.status === 'done' && 'text-fg-muted line-through',
+                    )}
+                  >
+                    {e.item.title}
+                    {e.overdue && e.item.status === 'open' && (
+                      <span className="block text-footnote text-danger">Overdue</span>
+                    )}
+                  </Link>
+                </GroupedListItem>
+              ),
+            )}
+          </GroupedList>
+          {(more > 0 || all) && (
+            <Button
+              variant="plain"
+              size="sm"
+              className="mt-1"
+              aria-expanded={all}
+              onClick={() => setAll((v) => !v)}
+            >
+              {all ? 'Show fewer' : `${more} more`}
+            </Button>
+          )}
+        </>
       )}
     </Section>
   );
 }
 
-export function AlsoToday({ view }: { view: TodayView }) {
-  if (view.also.length === 0) return null;
+/** Suggestions (Task 20.5): at most two cards, with "All N ›" to the full list. Hidden when empty. */
+export function TodaySuggestions() {
+  const list = useSuggestions();
+  const [status, setStatus] = useState<{ text: string; undo?: () => Promise<void> }>({ text: '' });
+  if (!list || list.length === 0) return null;
   return (
-    <details className="group mb-8">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 px-4 text-footnote font-medium tracking-wide text-fg-muted uppercase marker:hidden">
-        <span aria-hidden="true" className="inline-block transition-transform group-open:rotate-90">
-          ›
-        </span>
-        <span>Also today ({view.also.length})</span>
-      </summary>
-      <GroupedList label="Also today" className="mt-1">
-        {view.also.map((i) => (
-          <GroupedListItem key={i.id} className="flex items-center gap-2 py-2">
-            <Done item={i} />
-            <Link
-              to={`/library/item/${i.id}`}
-              className="min-w-0 flex-1 py-1 text-body break-words hover:text-accent"
-            >
-              {i.title}
-            </Link>
-          </GroupedListItem>
+    <Section
+      title="Suggestions"
+      action={
+        <Link
+          to="/suggestions"
+          className="-mr-2 inline-flex min-h-11 items-center px-2 text-footnote font-medium text-accent"
+        >
+          All {list.length} ›
+        </Link>
+      }
+    >
+      <GroupedList label="Suggestions">
+        {list.slice(0, 2).map((s) => (
+          <SuggestionCard key={s.key} s={s} onDone={(text, undo) => setStatus({ text, undo })} />
         ))}
       </GroupedList>
-    </details>
+      <p className="mt-2 px-4 text-footnote text-fg-muted" role="status" aria-live="polite">
+        {status.text}
+        {status.undo && (
+          <Button
+            size="sm"
+            variant="plain"
+            className="ml-2"
+            onClick={() => {
+              const undo = status.undo;
+              setStatus({ text: 'Back in the list.' });
+              void undo?.();
+            }}
+          >
+            Undo
+          </Button>
+        )}
+      </p>
+    </Section>
   );
 }
