@@ -50,15 +50,18 @@ export default function CapturePage() {
   async function saveCapture(input: CaptureInput) {
     setError(null);
     try {
-      const { capture, event } = await createCapture(db, userId, input);
+      const { capture, event, fact } = await createCapture(db, userId, input);
       setToast(
-        event?.status === 'open'
-          ? {
-              captureId: capture.id,
-              label: `Saved. Event added: ${eventLabel(event)}`,
-              undoId: event.id,
-            }
-          : { captureId: capture.id, label: 'Saved. Airhead will file it', undoId: null },
+        fact
+          ? // A secret fact (Task 21.3): only its label is shown or sent anywhere.
+            { captureId: capture.id, label: `Saved as a quick fact: ${fact.title}`, undoId: null }
+          : event?.status === 'open'
+            ? {
+                captureId: capture.id,
+                label: `Saved. Event added: ${eventLabel(event)}`,
+                undoId: event.id,
+              }
+            : { captureId: capture.id, label: 'Saved. Airhead will file it', undoId: null },
       );
     } catch {
       setError('That capture could not be saved. Try again.');

@@ -349,3 +349,135 @@ Deno.test(
     assertEquals(noItems.plan.items[0]!.folder_id, WORK_F);
   },
 );
+
+Deno.test('no request body contains a secret value (Task 21.3)', async () => {
+  const x = scriptedDb({
+    rpcs: {
+      claim_captures_for_sort: () => ({
+        // A Shortcut capture: the device never saw it, so no fact_item_id.
+        data: [{ id: 'c1', text: 'wifi pw: Blue-Fox-77', url: null, payload: {} }],
+        error: null,
+      }),
+      hybrid_search_for: () => ({ data: [], error: null }),
+      relevant_facts: () => ({ data: [], error: null }),
+      apply_sort_batch: () => ({
+        data: { items: 1, captures: 1, links: 0, actions: 0 },
+        error: null,
+      }),
+    },
+    table: (table, calls) => {
+      // An earlier correction about a capture that held a door code.
+      if (table === 'corrections')
+        return [
+          {
+            capture_id: 'old1',
+            from_value: { type: 'note', title: 'door code 4821#' },
+            to_value: { type: 'fact' },
+          },
+        ];
+      if (table === 'captures' && has(calls, 'in', 'id'))
+        return [{ id: 'old1', text: 'door code 4821#' }];
+      return [];
+    },
+  });
+  const ai = fakeAI({ results: [sortResult('c1')], digest: null });
+  const embedded: string[] = [];
+  const rows: unknown[] = [];
+  const store: UsageStore = {
+    ...usage,
+    record: (row) => {
+      rows.push(row);
+      return Promise.resolve();
+    },
+  };
+  const logged: unknown[] = [];
+  const saved = { log: console.log, warn: console.warn, error: console.error };
+  console.log = console.warn = console.error = (...a: unknown[]) => logged.push(a);
+  try {
+    const out = await runSortBatch(
+      {
+        db: x.db,
+        ai: ai.ai,
+        store,
+        embed: (text) => {
+          embedded.push(text);
+          return Promise.resolve(Array.from({ length: 384 }, () => 0));
+        },
+      },
+      USER_A,
+      false,
+    );
+    assertEquals(out.ok, true);
+  } finally {
+    Object.assign(console, saved);
+  }
+  // Every AI request, embedding, search, usage row and log line: label only.
+  const requests = JSON.stringify(ai.calls);
+  for (const [what, seen] of [
+    ['requests', requests],
+    ['embeddings', JSON.stringify(embedded)],
+    ['searches', JSON.stringify(x.rpcCalls.filter(([n]) => n !== 'apply_sort_batch'))],
+    ['ai_usage', JSON.stringify(rows)],
+    ['logs', JSON.stringify(logged)],
+  ] as const) {
+    assert(!seen.includes('Blue-Fox-77'), `${what} hold the Shortcut secret`);
+    assert(!seen.includes('4821'), `${what} hold the corrections secret`);
+  }
+  assert(requests.includes('fact=\\"true\\"'), 'the capture is sent as a hidden fact');
+  assert(requests.includes('Wifi pw') && requests.includes('Door code'), 'labels are sent');
+  assert(embedded.length > 0 && rows.length > 0, 'the embed and the usage row did run');
+
+  // The plan: the model's items dropped, one fact item with the value from code.
+  const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+    items: { type: string; title: string; data: Record<string, unknown> }[];
+    captures: { id: string; text?: string; fact_item_id?: string }[];
+    follow_ups: unknown[];
+  };
+  assertEquals(
+    plan.items.map((i) => [i.type, i.title, i.data.value]),
+    [['fact', 'Wifi pw', 'Blue-Fox-77']],
+  );
+  assertEquals(plan.items.filter((i) => i.type === 'fact').length, 1);
+  assertEquals(plan.captures[0]!.text, 'Wifi pw');
+  assert(plan.captures[0]!.fact_item_id);
+  assertEquals(plan.follow_ups, []);
+});
+
+Deno.test('a device-made fact is sent by its label and filed (Task 21.3)', async () => {
+  const x = scriptedDb({
+    rpcs: {
+      claim_captures_for_sort: () => ({
+        data: [{ id: 'c1', text: 'Door code', url: null, payload: { fact_item_id: 'fact-1' } }],
+        error: null,
+      }),
+      apply_sort_batch: () => ({
+        data: { items: 0, captures: 1, links: 0, actions: 0 },
+        error: null,
+      }),
+    },
+    table: (table) =>
+      table === 'folders' ? [{ id: WORK_F, name: 'Work', parent_id: null, kind: 'user' }] : [],
+  });
+  const ai = fakeAI({
+    results: [
+      sortResult('c1', {
+        meta: { folder: 'Work', new_folder: '', about: '', occurred_at: '', related: [] },
+      }),
+    ],
+    digest: null,
+  });
+  await runSortBatch({ db: x.db, ai: ai.ai, store: usage }, USER_A, false);
+  const content = (ai.calls[0]!.messages as { content: string }[])[0]!.content;
+  assert(content.includes('<capture id="c1" fact="true">\nDoor code\n</capture>'), content);
+  const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+    items: unknown[];
+    meta_updates: { item_id: string; folder_id: string | null }[];
+    captures: Record<string, unknown>[];
+  };
+  assertEquals(plan.items, []);
+  assertEquals(
+    plan.meta_updates.map((m) => [m.item_id, m.folder_id]),
+    [['fact-1', WORK_F]],
+  );
+  assertEquals(plan.captures, [{ id: 'c1', status: 'sorted' }]);
+});

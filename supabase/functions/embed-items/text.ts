@@ -14,15 +14,28 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null
 const strs = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [];
 
-/** The parts of an item worth searching: body, note text, summaries, transcription, draft. */
+/** A secret quick fact (Task 21.3): its value is never embedded or written to chunks. */
+export function isSecretFact(type: string | null | undefined, data: Record<string, unknown>) {
+  return type === 'fact' && (data.secret === true || data.secret === 'true');
+}
+
+/**
+ * The parts of an item worth searching: body, note text, summaries,
+ * transcription, draft. A quick fact adds its value, unless it is secret: a
+ * secret fact is searchable by its label (the title) alone, and nothing else
+ * of it is read, not even its body (Task 21.3).
+ */
 export function itemParts(input: {
+  type: string;
   body: string | null;
   data: Record<string, unknown>;
   noteDoc: { kind: string; doc: Record<string, unknown> } | null;
   draft: Record<string, unknown> | null;
 }): string[] {
+  const d = input.data ?? {};
+  if (isSecretFact(input.type, d)) return [];
   const parts: (string | null)[] = [input.body];
-  const d = input.data;
+  if (input.type === 'fact') parts.push(str(d.value));
   // A reading item's summary is a string; a note's (6.7) is an object.
   if (typeof d.summary === 'string') parts.push(d.summary);
   parts.push(...strs(d.key_points));

@@ -1,6 +1,7 @@
+import { detectSecret } from '../brain/secretFact';
 import type { Capture, FollowUp } from '../schemas/records';
 import type { AirheadDb } from './db';
-import { baseRecord, newCapture, save, update } from './repository';
+import { baseRecord, newCapture, newItem, save, update } from './repository';
 
 /**
  * Questions Airhead asks about a note (Task 12.2). Answering never blocks: an
@@ -30,23 +31,35 @@ export async function answerFollowUp(
   id: string,
   answer: string,
 ): Promise<Capture | null> {
-  const text = answer.trim();
+  const typed = answer.trim();
   const f = await db.follow_ups.get(id);
-  if (!text || !f || f.status !== 'open' || f.deleted_at) return null;
+  if (!typed || !f || f.status !== 'open' || f.deleted_at) return null;
+  // A secret answer ("door code 4821#") is kept as a secret fact, as a capture
+  // is (Task 21.3): the answer and the capture hold only the label.
+  const secret = detectSecret(typed);
+  const text = secret ? secret.label : typed;
   await update(db, 'follow_ups', id, { status: 'answered', answer: text });
-  return save(
-    db,
-    'captures',
-    newCapture(userId, {
-      text,
-      payload: {
-        follow_up_id: f.id,
-        question: f.question,
-        item_id: f.item_id,
-        round: f.round,
-      },
-    }),
-  );
+  const capture = newCapture(userId, {
+    text,
+    payload: {
+      follow_up_id: f.id,
+      question: f.question,
+      item_id: f.item_id,
+      round: f.round,
+    },
+  });
+  if (secret) {
+    const fact = newItem(userId, {
+      type: 'fact',
+      title: secret.label,
+      capture_id: capture.id,
+      data: { value: secret.value, secret: true, uses: 0 },
+      meta_status: 'pending',
+    });
+    capture.payload = { ...capture.payload, fact_item_id: fact.id };
+    await save(db, 'items', fact);
+  }
+  return save(db, 'captures', capture);
 }
 
 /** Dismisses a question; it counts as a correction ("not useful"). */

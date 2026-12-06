@@ -440,14 +440,25 @@ export function sortAnswer(userText) {
   const results = [];
   const related = relatedBlocks(userText);
   const re =
-    /<capture id="([^"]+)"(?: instant_event="([^"]*)")?(?: answer_to="([^"]*)" about="([^"]*)"(?: final="true")?)?>\n(?:url: [^\n]*\n)?([\s\S]*?)\n<\/capture>/g;
+    /<capture id="([^"]+)"(?: instant_event="([^"]*)")?(?: answer_to="([^"]*)" about="([^"]*)"(?: final="true")?)?(?: fact="true")?>\n(?:url: [^\n]*\n)?([\s\S]*?)\n<\/capture>/g;
   for (const m of userText.matchAll(re)) {
     const text = m[5].replace(/\n<article[\s\S]*<\/article>$/, '');
     // instant_event="title | start (all day)": the event Airhead already made.
     const inst = m[2]?.match(/^(.*) \| (\S+)( \(all day\))?$/);
     const instant = inst ? { title: inst[1], start: inst[2], allDay: !!inst[3] } : null;
     const answer = m[3] !== undefined ? { question: m[3], about: m[4] } : null;
-    results.push(sortOne(m[1], text, ctx, instant, answer, related.get(m[1]) ?? []));
+    const one = sortOne(m[1], text, ctx, instant, answer, related.get(m[1]) ?? []);
+    // fact="true" (Task 21.3): a quick fact whose value is hidden; meta only.
+    if (/^<capture [^>]*\bfact="true"/.test(m[0]))
+      results.push({
+        ...one,
+        items: [],
+        actions: [],
+        follow_ups: [],
+        proposed_facts: [],
+        leftover: null,
+      });
+    else results.push(one);
   }
   const notes = /<note id="([^"]+)" title="[^"]*">\n([\s\S]*?)\n<\/note>/g;
   for (const m of userText.matchAll(notes))

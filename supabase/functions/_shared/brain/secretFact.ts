@@ -1,0 +1,95 @@
+/**
+ * Secret quick facts (Task 21.3): "door code 4821#", "wifi pw: Blue-Fox-77",
+ * "Alarm PIN is 9921". The owner's decision is that a secret value is never
+ * sent to the AI, embedded, or written anywhere but the fact's data.value.
+ * Only the label ("Door code") is.
+ *
+ * The device runs detectSecret on every typed capture, and sort-batch runs it
+ * again on the server for Shortcut and bookmarklet captures and for the
+ * corrections it shows the model.
+ *
+ * This file has no imports on purpose: the same text is copied to
+ * supabase/functions/_shared/brain/secretFact.ts, and a Deno test checks the
+ * two copies are identical.
+ */
+
+/** Words that make a label secret, matched as whole words of the label. */
+export const SECRET_WORDS = [
+  'code',
+  'pin',
+  'password',
+  'passcode',
+  'pw',
+  'pwd',
+  'passphrase',
+  'combination',
+  'combo',
+] as const;
+
+/** Words a label may carry after its secret word ("code for the gate"). */
+const AFTER_WORD = new Set(['for', 'to', 'of', 'on', 'at']);
+
+const MAX_WORDS = 12;
+const MAX_LABEL_WORDS = 4;
+const MIN_VALUE = 3;
+const MAX_VALUE = 64;
+/** Separators allowed between label and value. */
+const SEPARATORS = new Set(['is', ':', '-', '–', '=']);
+/** A clock time is never a secret value ("code review at 3pm"). */
+const CLOCK = /^\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)$/i;
+
+const isSecretWord = (word: string) =>
+  word
+    .toLowerCase()
+    .split(/[-/_]+/)
+    .some((part) => (SECRET_WORDS as readonly string[]).includes(part));
+
+/**
+ * A secret fact in a capture: a single line of at most 12 words, a label of
+ * 1–4 words that ends in (or contains, before "for", "to", "of", "on" or "at")
+ * one of the secret words, an optional "is", ":" or "-", then one value token
+ * of 3–64 characters with a digit or a symbol, which ends the text. The label
+ * comes back capitalised, without the separator. Anything else is null.
+ */
+export function detectSecret(text: string): { label: string; value: string } | null {
+  const line = (text ?? '').trim();
+  if (!line || /[\r\n]/.test(line)) return null;
+  const tokens = line.split(/\s+/);
+  if (tokens.length > MAX_WORDS) return null;
+  let value = tokens.pop() ?? '';
+  // "wifi pw:Blue-Fox-77": the colon joins the last label word to the value.
+  const colon = value.indexOf(':');
+  if (colon > 0 && isSecretWord(value.slice(0, colon))) {
+    tokens.push(`${value.slice(0, colon)}:`);
+    value = value.slice(colon + 1);
+  }
+  if (!tokens.length) return null;
+  const last = tokens[tokens.length - 1] ?? '';
+  if (SEPARATORS.has(last.toLowerCase())) tokens.pop();
+  else if (last.endsWith(':')) tokens[tokens.length - 1] = last.slice(0, -1);
+  const label = tokens.filter(Boolean);
+  if (label.length < 1 || label.length > MAX_LABEL_WORDS) return null;
+
+  const at = label.findIndex(isSecretWord);
+  if (at < 0) return null;
+  // The label ends in its secret word, or only "for the gate"-style words follow it.
+  if (at !== label.length - 1 && !AFTER_WORD.has((label[at + 1] ?? '').toLowerCase())) return null;
+
+  const chars = Array.from(value);
+  if (chars.length < MIN_VALUE || chars.length > MAX_VALUE) return null;
+  if (!/[\d]|[^\p{L}\p{N}]/u.test(value) || CLOCK.test(value)) return null;
+
+  const words = label.join(' ');
+  return { label: words.charAt(0).toUpperCase() + words.slice(1), value };
+}
+
+/** A secret value as shown on screen: always four dots, whatever its length. */
+export function maskValue(_value: string): string {
+  return '••••';
+}
+
+/** What may be sent to the AI for a text: the label when it holds a secret, else the text. */
+export function redactForAI(text: string): string {
+  const hit = detectSecret(text);
+  return hit ? hit.label : text;
+}

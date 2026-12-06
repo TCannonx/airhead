@@ -9,6 +9,7 @@ import {
 } from '../_shared/schemas/sort.ts';
 import { type ActionContext, type NewItemRef, type PlannedAction, planActions } from './actions.ts';
 import { type FilingMode, type PlannedFolder, resolveFolder } from './folders.ts';
+import { detectSecret } from '../_shared/brain/secretFact.ts';
 
 export type { PlannedFolder } from './folders.ts';
 
@@ -57,6 +58,16 @@ export interface PlanContext {
   questions?: { enabled: boolean; left: number };
   askedAbout?: Set<string>;
   captureItems?: Map<string, { id: string; meta_status: string | null }[]>;
+  /**
+   * Task 21.3 (optional): secret facts the server guard found in this batch's
+   * captures (Shortcut, bookmarklet), by capture id, and device-made facts
+   * (payload.fact_item_id), capture id -> fact item id. For either, the
+   * model's items, actions, questions and facts are dropped. A guarded capture
+   * gets one new fact item whose data.value comes from here, never from the
+   * model; a device-made one gets its fact item filed (a MetaUpdate).
+   */
+  secrets?: Map<string, { label: string; value: string }>;
+  factItems?: Map<string, string>;
 }
 
 /** What an answer capture answers (Task 12.2). */
@@ -266,8 +277,18 @@ export interface ProposedFact {
 
 export interface SortPlan {
   items: PlannedItem[];
-  /** Status for each unsorted capture in the batch. */
-  captures: { id: string; status: 'sorted' | 'needs_review' | 'failed' }[];
+  /**
+   * Status for each unsorted capture in the batch. A capture the server guard
+   * found a secret in (Task 21.3) also carries its new text (the label) and
+   * the fact item's id, which apply_sort_batch writes, so the value is never
+   * kept in captures.
+   */
+  captures: {
+    id: string;
+    status: 'sorted' | 'needs_review' | 'failed';
+    text?: string;
+    fact_item_id?: string;
+  }[];
   /** Topic names to create (not already existing, case-insensitive). */
   new_topics: string[];
   /** Summaries for saved web pages (their reading items get these). */
@@ -616,7 +637,11 @@ export function planSort(
    * reading item). The first of them is linked to the related items.
    */
   const fileCapture = (r: SortAnswer['results'][number], captureId: string, untrusted: boolean) => {
-    const existing = ctx.captureItems?.get(captureId) ?? [];
+    const existing = [...(ctx.captureItems?.get(captureId) ?? [])];
+    // A device-made fact is filed even before its row has reached the server's list.
+    const factId = ctx.factItems?.get(captureId);
+    if (factId && !existing.some((x) => x.id === factId))
+      existing.push({ id: factId, meta_status: null });
     const mine = items.filter((p) => p.capture_id === captureId);
     const own = new Set([...existing.map((x) => x.id), ...mine.map((p) => p.id)]);
     const m = metaOf(r.meta, captureId, own, untrusted);
@@ -859,8 +884,12 @@ export function planSort(
     const fact = it.type === 'fact';
     if (fact) {
       data.value = (it.body ?? '').trim();
-      data.secret = false;
+      // A fact the model made that reads as a secret is kept as one (Task 21.3):
+      // never embedded, linked to a page or sent again.
+      data.secret = !!detectSecret(`${it.title.trim()} ${String(data.value)}`);
       data.uses = 0;
+      // Facts are never linked to pages (Task 21.3, I1).
+      delete data.mentions;
     }
 
     return {
@@ -901,6 +930,49 @@ export function planSort(
       const text = f.text.trim().slice(0, 200);
       if (text) facts.push({ text, category: f.category, source_capture_id: captureId });
     }
+  };
+
+  /** Captures the server guard rewrote: their new text and fact item (Task 21.3). */
+  const factCaptures = new Map<string, { text: string; fact_item_id: string }>();
+  const isFact = (captureId: string) =>
+    !!ctx.secrets?.has(captureId) || !!ctx.factItems?.has(captureId);
+
+  /**
+   * A quick fact's capture (Task 21.3): the model saw only the label, so its
+   * items, actions, questions, leftover and facts are dropped. A secret the
+   * server guard found becomes one fact item, its value taken from the guard;
+   * a device-made fact is already there. Either is filed by the meta.
+   */
+  const sortFact = (captureId: string, r: SortAnswer['results'][number] | null) => {
+    const secret = ctx.secrets?.get(captureId);
+    if (secret && !ctx.factItems?.has(captureId)) {
+      const id = crypto.randomUUID();
+      items.push({
+        id,
+        capture_id: captureId,
+        type: 'fact',
+        title: secret.label,
+        body: null,
+        status: 'open',
+        start_at: null,
+        end_at: null,
+        all_day: false,
+        due_at: null,
+        rrule: null,
+        calendar: null,
+        list_id: null,
+        topic_names: [],
+        confidence: 1,
+        data: { value: secret.value, secret: true, uses: 0 },
+        folder_id: null,
+        occurred_at: null,
+        about: null,
+        meta_status: 'pending',
+      });
+      factCaptures.set(captureId, { text: secret.label, fact_item_id: id });
+    }
+    if (r) fileCapture(r, captureId, false);
+    status.set(captureId, 'sorted');
   };
 
   for (const r of result.results) {
@@ -950,6 +1022,11 @@ export function planSort(
     const isLink = links.has(r.capture_id);
     if (!unsorted.has(r.capture_id) && !isLink) continue;
     seen.add(r.capture_id);
+    // A quick fact (Task 21.3): only its meta is used.
+    if (!isLink && isFact(r.capture_id)) {
+      sortFact(r.capture_id, r);
+      continue;
+    }
     const answer = isLink ? undefined : ctx.answers?.get(r.capture_id);
     // An answer is never unplaced: it is added to the item it was about (Task 12.2).
     const unmapped = r.items.length === 0 && (r.actions ?? []).length === 0 && !isLink && !answer;
@@ -1095,8 +1172,13 @@ export function planSort(
   if (digest && !facts.some((f) => norm(f.text) === norm(digest)))
     facts.push({ text: digest, category: 'everyday', source_capture_id: null, source: 'digest' });
 
-  // A capture the model skipped altogether is kept in the Workshop too.
+  // A capture the model skipped altogether is kept in the Workshop too
+  // (a quick fact is kept as its fact item instead, Task 21.3).
   for (const id of captureIds) {
+    if (!status.has(id) && isFact(id)) {
+      sortFact(id, null);
+      continue;
+    }
     const text = (ctx.texts?.get(id) ?? '').trim();
     if (status.has(id) || !text) continue;
     const answer = ctx.answers?.get(id);
@@ -1107,7 +1189,11 @@ export function planSort(
 
   return {
     items,
-    captures: captureIds.map((id) => ({ id, status: status.get(id) ?? 'failed' })),
+    captures: captureIds.map((id) => ({
+      id,
+      status: status.get(id) ?? 'failed',
+      ...(factCaptures.get(id) ?? {}),
+    })),
     new_topics: [...newTopics.values()],
     reading_updates: readingUpdates,
     link_captures: linkIds,
