@@ -718,9 +718,19 @@ Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Su
 - [x] **20.7 Settings in three groups.** Sub-pages, search, every row shows its value; AI budget under Airhead and AI.
 - [x] **20.8 Stage 2 release.** Test matrix, checklist, BLOCKERS, UI.md.
 
-### Phase 21: Second-brain data (stage 3) — plan to be written
+### Phase 21: Second-brain data (stage 3)
 
-Folders, quick facts (secret values never sent to AI), metadata columns, item_links, sorting that fills them, Library, the note page, and the one-off backfill of existing items as confirmed (spec 5.5, 5.6, 6, 7).
+Folders, quick facts (secret values never sent to AI), metadata columns, item_links, sorting that fills them, Library, the note page, and the one-off backfill of existing items as confirmed (spec 5.5, 5.6, 6, 7). Plan: `docs/superpowers/plans/2026-12-06-stage-3-second-brain-data.md`.
+
+- [ ] **21.1 Folders, links and metadata columns.** `folders` and `item_links` tables, `folder_id` / `occurred_at` / `about` / `meta_status` on items, the `fact` type, seeded folders, Dexie v16.
+- [ ] **21.2 Sorting fills metadata, links and the one question.** Folder, about, When and up to 5 related links per capture; new folders ask first; one question per item, 3 a day.
+- [ ] **21.3 Secret facts never reach the AI.** "door code 4821#" becomes a secret fact on the device; only the label is sorted or embedded.
+- [ ] **21.4 Library with folders and Recent.** Folder list with counts and subfolders, New folder, Recent; the full item list moves to `/library/all`.
+- [ ] **21.5 Quick facts in Library, search and Ask.** The 4 most used tiles (tap copies, secret ones masked), All facts, fact cards in search and Ask.
+- [ ] **21.6 Folder page, filing settings and new-folder suggestions.** `/library/folder/:id`, Settings › Folders and quick facts, the Filing and questions settings, and the "New folder" Suggestion card.
+- [ ] **21.7 Note page: properties, Linked, Mentioned in and the one question.** Breadcrumb, editable When / People / About / Tags / Folder, links both ways, "Airhead asks · optional", the receipt folded after a day.
+- [ ] **21.8 Backfill existing notes as confirmed.** One batch per hour through the job ledger, within the monthly cap, with no review queue and no questions.
+- [ ] **21.9 Stage 3 release.** Test matrix, checklist, BLOCKERS, UI.md.
 
 ### Phase 22: Recall (stage 4) — plan to be written
 
