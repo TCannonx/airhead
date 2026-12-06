@@ -9,12 +9,14 @@ test('each browser registers its device locally, and sync shows it on the other'
   const a = await (await browser.newContext()).newPage();
   await signIn(a, email);
   await a.getByRole('link', { name: 'Settings' }).click();
+  await a.getByRole('link', { name: /^Account/ }).click();
   const listA = a.getByRole('list', { name: 'Devices' });
   await expect(listA.getByRole('listitem')).toHaveCount(1);
 
   const b = await (await browser.newContext()).newPage();
   await signIn(b, email);
   await b.getByRole('link', { name: 'Settings' }).click();
+  await b.getByRole('link', { name: /^Account/ }).click();
 
   // B pulls A's device on sign-in; A hears about B through Realtime without a
   // reload (well inside the 60 s polling interval).

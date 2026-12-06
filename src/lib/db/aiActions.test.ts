@@ -172,6 +172,13 @@ describe('proposals', () => {
     expect(fixLink(a)).toBe('/work');
   });
 
+  it('work settings and prep rules are fixed on their Settings sub-pages', async () => {
+    const w = await action({ kind: 'update_work_setting', status: 'proposed', after: null });
+    const p = await action({ kind: 'add_prep_rule', status: 'proposed', after: null });
+    expect(fixLink(w)).toBe('/settings/work');
+    expect(fixLink(p)).toBe('/settings/calendars');
+  });
+
   it('"Which one?" moves the item picked, keeping its length', async () => {
     const pick = await save(db, 'items', {
       ...newItem(U, { type: 'event', title: 'Team meeting' }),

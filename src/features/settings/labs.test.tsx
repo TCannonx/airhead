@@ -90,8 +90,8 @@ describe('Labs (Task 20.1)', () => {
     ['/insights', 'plan_costs', 'region', 'Planner costs'],
     ['/insights', 'checkup', 'region', 'Memory check-up'],
     ['/insights', 'weekly_review', 'region', 'This week'],
-    ['/settings', 'scout', 'heading', 'Scout'],
-    ['/settings', 'checkup', 'heading', 'Check-up'],
+    ['/settings/labs', 'scout', 'heading', 'Scout'],
+    ['/settings/labs', 'checkup', 'heading', 'Check-up'],
   ] as const)('%s with the %s Lab', (path, lab, role, name) => {
     const find = () => screen.queryByRole(role, { name });
     it('hides it when off', async () => {
@@ -102,7 +102,7 @@ describe('Labs (Task 20.1)', () => {
       // Wait for the page itself, then check the part is missing.
       await screen.findByRole('heading', {
         level: 1,
-        name: path === '/insights' ? 'Insights' : 'Settings',
+        name: path === '/insights' ? 'Insights' : 'Labs',
       });
       expect(find()).not.toBeInTheDocument();
     });

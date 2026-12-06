@@ -715,7 +715,7 @@ Four tabs, capture-only Capture, Today with Events / Tasks / Suggestions, the Su
 - [x] **20.4 One suggestion list and the Suggestions screen.** Questions, suggested and approve cards; Done by Airhead with Undo.
 - [x] **20.5 Today in three sections.** Events (with prep lines), Tasks, two suggestion cards.
 - [x] **20.6 Inbox goes; Library gets Unfiled.** Sort now and To flesh out move to Library.
-- [ ] **20.7 Settings in three groups.** Sub-pages, search, every row shows its value; AI budget under Airhead and AI.
+- [x] **20.7 Settings in three groups.** Sub-pages, search, every row shows its value; AI budget under Airhead and AI.
 - [ ] **20.8 Stage 2 release.** Test matrix, checklist, BLOCKERS, UI.md.
 
 ### Phase 21: Second-brain data (stage 3) — plan to be written

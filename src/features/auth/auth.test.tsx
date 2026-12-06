@@ -126,7 +126,7 @@ describe('signed in', () => {
       last_sync_at: null,
     });
     db.close();
-    window.history.replaceState(null, '', '/settings');
+    window.history.replaceState(null, '', '/settings/account');
     render(<App services={{ auth: client, appLock: noLock, remote: null }} />);
 
     expect(await screen.findByText('me@example.test')).toBeVisible();

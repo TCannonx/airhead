@@ -57,7 +57,7 @@ beforeEach(async () => {
 
 describe('Memory check-up', () => {
   it('runs from Settings, lists findings and applies a one-tap fix', async () => {
-    setup('/settings');
+    setup('/settings/labs');
     await userEvent.click(await screen.findByRole('button', { name: 'Run check-up' }));
     const findings = await screen.findByRole('list', { name: 'Check-up findings' });
     const stale = await within(findings).findByText('1 fact not used for 90 days');
@@ -87,7 +87,7 @@ describe('Memory check-up', () => {
         ],
       })),
     };
-    setup('/settings', memory);
+    setup('/settings/labs', memory);
     await userEvent.click(await screen.findByRole('button', { name: /Check for contradictions/ }));
     const list = await screen.findByRole('list', { name: 'Contradictions' });
     expect(within(list).getByText('They give different training days.')).toBeVisible();
@@ -110,7 +110,7 @@ describe('Memory check-up', () => {
   });
 
   it('no contradiction button without a server', async () => {
-    setup('/settings');
+    setup('/settings/labs');
     await screen.findByRole('button', { name: 'Run check-up' });
     expect(
       screen.queryByRole('button', { name: /Check for contradictions/ }),

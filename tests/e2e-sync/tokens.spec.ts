@@ -18,6 +18,7 @@ test('a capture token made in Settings saves a capture through ingest-capture; o
   const user = userIdFor(email);
 
   await a.getByRole('link', { name: 'Settings' }).first().click();
+  await a.getByRole('link', { name: /^Capture shortcuts/ }).click();
   await a.getByRole('button', { name: 'Create token' }).click();
   const shown = a.getByRole('alert').filter({ hasText: 'Copy this token now' });
   await expect(shown).toBeVisible({ timeout: 30_000 });
@@ -55,6 +56,7 @@ test('a capture token made in Settings saves a capture through ingest-capture; o
 
   // Revoke it in Settings: the function now refuses the same token.
   await a.getByRole('link', { name: 'Settings' }).first().click();
+  await a.getByRole('link', { name: /^Capture shortcuts/ }).click();
   await expect(tokens.getByText(/^Last used: (?!never)/)).toBeVisible({ timeout: 30_000 });
   await tokens.getByRole('button', { name: 'Revoke iPhone' }).click();
   await expect(tokens.getByText(/^Revoked /)).toBeVisible({ timeout: 30_000 });

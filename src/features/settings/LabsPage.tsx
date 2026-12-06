@@ -1,15 +1,36 @@
+import type { ReactNode } from 'react';
 import { Page } from '../../app/Page';
 import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
 import { LAB_INFO, LAB_KEYS, setLab, useLab, type LabKey } from '../../lib/labs';
-import { GroupedList, Section } from '../../ui/GroupedList';
+import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 import { ListRow } from '../../ui/ListRow';
 import { Toggle } from '../../ui/Toggle';
+import CheckupPanel from './CheckupPanel';
+import ScoutSettingsPanel from './ScoutSettings';
 
 /** Insights has no tab any more: it opens from here once its Lab is on. */
 function OpenInsights() {
   const on = useLab('insights');
   return on ? <ListRow icon="insights" title="Open Insights" to="/insights" /> : null;
+}
+
+/** What a Lab adds once it is on: its settings panel, or a link to where it lives. */
+function LabExtra({ lab }: { lab: LabKey }) {
+  const on = useLab(lab);
+  if (!on) return null;
+  const panel = (title: string, body: ReactNode) => (
+    <GroupedListItem>
+      <h3 className="mb-2 text-footnote font-medium">{title}</h3>
+      {body}
+    </GroupedListItem>
+  );
+  if (lab === 'scout') return panel('Scout', <ScoutSettingsPanel />);
+  if (lab === 'checkup') return panel('Check-up', <CheckupPanel />);
+  if (lab === 'weekly_review') {
+    return <ListRow icon="list" title="Open the evening review" to="/review" />;
+  }
+  return null;
 }
 
 function LabRow({ lab }: { lab: LabKey }) {
@@ -18,21 +39,24 @@ function LabRow({ lab }: { lab: LabKey }) {
   const on = useLab(lab);
   const { label, about } = LAB_INFO[lab];
   return (
-    <ListRow
-      title={
-        <Toggle
-          label={label}
-          hint={about}
-          checked={on}
-          disabled={!userId}
-          onChange={(v) => userId && void setLab(db, userId, lab, v)}
-        />
-      }
-    />
+    <>
+      <ListRow
+        title={
+          <Toggle
+            label={label}
+            hint={about}
+            checked={on}
+            disabled={!userId}
+            onChange={(v) => userId && void setLab(db, userId, lab, v)}
+          />
+        }
+      />
+      <LabExtra lab={lab} />
+    </>
   );
 }
 
-/** Settings, Labs (Task 20.1): secondary features, off until you switch them on. */
+/** Settings, Labs (Task 20.1, 20.7): secondary features, off until you switch them on. */
 export default function LabsPage() {
   return (
     <Page title="Labs" back={{ to: '/settings', label: 'Settings' }}>

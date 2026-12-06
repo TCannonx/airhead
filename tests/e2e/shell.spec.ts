@@ -40,11 +40,11 @@ test.describe('phone (390 x 844)', () => {
   });
 
   test('the large title moves into the top bar once scrolled away', async ({ page }) => {
-    await page.goto('/settings');
-    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await page.goto('/settings/work');
+    await expect(page.getByRole('heading', { level: 1, name: 'Work and leave' })).toBeVisible();
     await expect(page.getByTestId('compact-title')).toHaveCount(0);
     await page.getByRole('main').evaluate((el) => el.scrollTo(0, 600));
-    await expect(page.getByTestId('compact-title')).toHaveText('Settings');
+    await expect(page.getByTestId('compact-title')).toHaveText('Work and leave');
     await page.getByRole('main').evaluate((el) => el.scrollTo(0, 0));
     await expect(page.getByTestId('compact-title')).toHaveCount(0);
   });

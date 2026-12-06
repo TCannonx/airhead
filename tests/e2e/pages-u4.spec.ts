@@ -17,17 +17,35 @@ import {
 
 test.use({ timezoneId: 'Europe/Dublin' });
 
+const SETTINGS_PAGES = [
+  ['/settings', 'Settings'],
+  ['/settings/account', 'Account'],
+  ['/settings/ai', 'Airhead and AI'],
+  ['/settings/capture', 'Capture shortcuts'],
+  ['/settings/notifications', 'Notifications'],
+  ['/settings/calendars', 'Calendars'],
+  ['/settings/work', 'Work and leave'],
+  ['/settings/data', 'Export, backup, sync'],
+  ['/settings/labs', 'Labs'],
+] as const;
+
 for (const [name, size] of SIZES) {
   test.describe(`11.U4 pages (${name})`, () => {
     test.use(size);
 
-    test('Settings panels pass axe and save a work setting', async ({ page }) => {
+    test('Settings pages pass axe', async ({ page }) => {
       await labsOn(page, 'Scout ideas', 'Memory check-up');
-      await open(page, '/settings', 'Settings');
+      for (const [path, title] of SETTINGS_PAGES) {
+        await open(page, path, title);
+        await axe(page);
+        if (name === 'phone') await touchTargets(page);
+      }
+      // The Labs page also holds the Scout and Check-up panels once their Labs are on.
       await expect(page.getByRole('switch', { name: /Scout for ideas/ })).toBeVisible();
-      await axe(page);
-      if (name === 'phone') await touchTargets(page);
+    });
 
+    test('a work setting saves from Settings > Work and leave', async ({ page }) => {
+      await open(page, '/settings/work', 'Work and leave');
       const save = page.getByRole('button', { name: 'Save work settings' });
       await expect(save).toBeDisabled();
       const sat = page.getByRole('button', { name: 'Sat', exact: true });
@@ -40,11 +58,14 @@ for (const [name, size] of SIZES) {
         'aria-pressed',
         'true',
       );
+      // The leave page is one tap away.
+      await page.getByRole('link', { name: /Leave and days off/ }).click();
+      await expect(page).toHaveURL(new RegExp('/work$'));
     });
 
     test('a switch in Settings flips and is remembered', async ({ page }) => {
       await labsOn(page, 'Scout ideas');
-      await open(page, '/settings', 'Settings');
+      await open(page, '/settings/labs', 'Labs');
       const scout = page.getByRole('switch', { name: /Scout for ideas/ });
       const before = await scout.getAttribute('aria-checked');
       await scout.click();
@@ -70,7 +91,7 @@ test.describe('11.U4 in dark mode', () => {
   test.use({ ...PHONE, colorScheme: 'dark' });
 
   test('Settings panels sit on dark surfaces and pass axe', async ({ page }) => {
-    await open(page, '/settings', 'Settings');
+    await open(page, '/settings/notifications', 'Notifications');
     await darkSurfaces(page, 'main .rounded-card');
     await axe(page);
   });

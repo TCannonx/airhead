@@ -21,7 +21,9 @@ function renderSettings() {
     <AuthProvider services={localServices()}>
       <DataProvider userId={U}>
         <AppLockProvider>
-          <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/settings'] })} />
+          <RouterProvider
+            router={createMemoryRouter(routes, { initialEntries: ['/settings/work'] })}
+          />
         </AppLockProvider>
       </DataProvider>
     </AuthProvider>,

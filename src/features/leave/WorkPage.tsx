@@ -181,7 +181,7 @@ export default function WorkPage() {
             iconTint="bg-fg-subtle"
             title="Work settings"
             subtitle="Entitlement, leave year, holidays, locations"
-            to="/settings"
+            to="/settings/work"
           />
         </GroupedList>
       </Section>

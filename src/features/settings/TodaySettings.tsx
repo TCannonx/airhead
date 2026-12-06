@@ -174,7 +174,7 @@ export default function TodaySettings() {
             ? 'Needs Airhead’s server.'
             : !online
               ? 'You’re offline: the brief is written on the server.'
-              : 'One AI call, counted in Insights → AI usage.'}
+              : 'One AI call, counted in your monthly AI budget (Settings › Airhead and AI).'}
         </p>
         {message && (
           <p role="status" className="mt-1 text-footnote text-fg-muted">

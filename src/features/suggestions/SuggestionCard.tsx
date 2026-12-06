@@ -25,8 +25,8 @@ import { ApproveButtons } from './AiActions';
 import { Answers } from './FollowUps';
 import { useWork } from '../leave/useWork';
 
-/** Until Settings › Airhead and AI exists (Task 20.7), a fact's Change opens Settings. */
-const MEMORY_SETTINGS = '/settings';
+/** A fact's Change opens Settings › Airhead and AI, where Memory lives. */
+const MEMORY_SETTINGS = '/settings/ai';
 
 type SourceRecord =
   | { type: 'follow_up'; row: FollowUp }

@@ -104,15 +104,11 @@ describe('Insights → AI usage', () => {
     expect(within(section).getByText(/Claude Console is the true record/)).toBeVisible();
   });
 
-  it('saves the monthly limit to settings (synced to the server)', async () => {
+  it('points to Settings for the monthly limit instead of holding the form', async () => {
     setup(fakeUsage());
-    const cap = await screen.findByLabelText('Monthly limit (€)');
-    await userEvent.clear(cap);
-    await userEvent.type(cap, '5');
-    await userEvent.click(screen.getByRole('button', { name: 'Save limit' }));
-    await waitFor(async () =>
-      expect((await db().settings.get(U))?.data.ai_monthly_cap_eur).toBe(5),
-    );
+    await screen.findByRole('region', { name: 'AI usage' });
+    expect(await screen.findByText(/in Settings › Airhead and AI/)).toBeVisible();
+    expect(screen.queryByLabelText('Monthly limit (€)')).not.toBeInTheDocument();
   });
 
   it('edits a price as the user’s own override', async () => {

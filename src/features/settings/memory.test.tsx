@@ -63,7 +63,7 @@ beforeEach(async () => {
 
 describe('Settings → What Airhead knows about me', () => {
   it('lists known, waiting and archived facts; edits, deletes and adds', async () => {
-    renderAt('/settings');
+    renderAt('/settings/ai');
     const known = await screen.findByRole('list', { name: 'Known facts' });
     expect(await within(known).findByDisplayValue('Trains on Tuesdays at 7pm')).toBeVisible();
     expect(screen.getByRole('list', { name: 'Waiting for your OK' })).toHaveTextContent(
@@ -99,7 +99,7 @@ describe('Settings → What Airhead knows about me', () => {
   });
 
   it('approves a waiting fact and restores an archived one', async () => {
-    renderAt('/settings');
+    renderAt('/settings/ai');
     const waiting = await screen.findByRole('list', { name: 'Waiting for your OK' });
     await userEvent.click(within(waiting).getByRole('button', { name: 'Remember' }));
     await waitFor(async () =>
@@ -120,7 +120,7 @@ describe('Settings → What Airhead knows about me', () => {
   });
 
   it('lists learned rules with an on/off switch', async () => {
-    renderAt('/settings');
+    renderAt('/settings/ai');
     const rules = await screen.findByRole('list', { name: 'Learned rules' });
     expect(await within(rules).findByText(/“buy …” → Shopping list/)).toBeVisible();
     const toggle = within(rules).getByRole('switch', { name: /buy/ });
@@ -169,7 +169,7 @@ describe('Suggestions → fact approval cards', () => {
     const bob = await save(d, 'pages', page('Bob the builder'));
     d.close();
     const user = userEvent.setup();
-    renderAt('/settings');
+    renderAt('/settings/ai');
     const list = await screen.findByRole('list', { name: 'People Airhead noticed' });
     expect(list).toHaveTextContent('Niamh (2 mentions)');
     const [first] = within(list).getAllByRole('listitem');

@@ -21,6 +21,13 @@ import NotePage from '../features/notes/NotePage';
 import WorkshopPage from '../features/workshop/WorkshopPage';
 import DesignKitPage from '../ui/DesignKitPage';
 import LabsPage from '../features/settings/LabsPage';
+import AccountPage from '../features/settings/pages/AccountPage';
+import AiSettingsPage from '../features/settings/pages/AiSettingsPage';
+import CalendarsPage from '../features/settings/pages/CalendarsPage';
+import CaptureShortcutsPage from '../features/settings/pages/CaptureShortcutsPage';
+import DataPage from '../features/settings/pages/DataPage';
+import NotificationsPage from '../features/settings/pages/NotificationsPage';
+import WorkLeavePage from '../features/settings/pages/WorkLeavePage';
 import AppLayout from './AppLayout';
 import { LabRoute } from './LabRoute';
 
@@ -72,6 +79,13 @@ export const routes: RouteObject[] = [
         ),
       },
       { path: 'settings/labs', Component: LabsPage },
+      { path: 'settings/account', Component: AccountPage },
+      { path: 'settings/ai', Component: AiSettingsPage },
+      { path: 'settings/capture', Component: CaptureShortcutsPage },
+      { path: 'settings/notifications', Component: NotificationsPage },
+      { path: 'settings/calendars', Component: CalendarsPage },
+      { path: 'settings/work', Component: WorkLeavePage },
+      { path: 'settings/data', Component: DataPage },
       { path: 'settings', Component: SettingsPage },
       { path: 'work', Component: WorkPage },
       {

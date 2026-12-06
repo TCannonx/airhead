@@ -92,7 +92,7 @@ describe('app lock', () => {
 
   it('is turned on and off in Settings', async () => {
     const auth = fakeAuthenticator();
-    window.history.replaceState(null, '', '/settings');
+    window.history.replaceState(null, '', '/settings/account');
     render(<App services={services(auth)} />);
 
     const toggle = await screen.findByRole('switch', { name: /app lock/i });
@@ -115,7 +115,7 @@ describe('app lock', () => {
   });
 
   it('explains when this device has no Face ID / Touch ID', async () => {
-    window.history.replaceState(null, '', '/settings');
+    window.history.replaceState(null, '', '/settings/account');
     render(<App services={services(fakeAuthenticator({ available: vi.fn(async () => false) }))} />);
     expect(await screen.findByText(/isn.t available on this device/i)).toBeVisible();
     expect(screen.getByRole('switch', { name: /app lock/i })).toBeDisabled();

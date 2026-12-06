@@ -66,16 +66,10 @@ test('at the monthly AI limit the batch is skipped, the capture stays Unfiled an
        values (${lit(user)}, 'sort_batch', 'small', 'claude-haiku-4-5', true, 1)`,
   );
 
-  // A tiny limit, set in the app (Insights → AI usage), reaches the server.
-  // Insights is a Lab (Task 20.1), off by default: turn it on first.
-  await a.goto('/settings/labs');
-  const insightsLab = a.getByRole('switch', { name: 'Insights and AI costs', exact: true });
-  await insightsLab.click();
-  await expect(insightsLab).toHaveAttribute('aria-checked', 'true');
-  await a.goto('/insights');
+  // A tiny limit, set in the app (Settings › Airhead and AI), reaches the server.
+  await a.goto('/settings/ai');
   await a.getByLabel('Monthly limit (€)').fill('0.5');
   await a.getByRole('button', { name: 'Save limit' }).click();
-  await expect(a.getByText('Monthly limit', { exact: true })).toBeVisible();
   await expect(a.getByText(/^At the limit, background sorting pauses/)).toBeVisible();
   await waitForSql(
     `select data ->> 'ai_monthly_cap_eur' from public.settings where user_id = ${lit(user)}`,
@@ -104,7 +98,7 @@ test('at the monthly AI limit the batch is skipped, the capture stays Unfiled an
   await expect(unsorted.getByText(text)).toBeVisible();
   await a.getByRole('button', { name: 'Sort now' }).click();
   await expect(
-    a.getByText('This month’s AI limit has been reached. Raise it in Insights → AI usage.'),
+    a.getByText('This month’s AI limit has been reached. Raise it in Settings › Airhead and AI.'),
   ).toBeVisible({ timeout: 60_000 });
   await expect(unsorted.getByText(text)).toBeVisible();
   expect(sql(statusOf(user, text))).toBe('unsorted');

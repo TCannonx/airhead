@@ -81,7 +81,7 @@ export type CallAIResult<T> =
   { ok: true; data: T; costEur: number } | { ok: false; error_code: AIErrorCode; message: string };
 
 const MESSAGES: Record<AIErrorCode, string> = {
-  cap_reached: 'This month’s AI limit has been reached. Raise it in Insights → AI usage.',
+  cap_reached: 'This month’s AI limit has been reached. Raise it in Settings › Airhead and AI.',
   invalid_output: 'The AI answer could not be read. It will be tried again later.',
   api_error: 'The AI service is not available right now. It will be tried again later.',
   refused: 'The AI declined this request.',

@@ -16,7 +16,7 @@ const SECTIONS = [
 ];
 
 test('design kit is reachable from Settings and shows both schemes', async ({ page }) => {
-  await page.goto('/settings');
+  await page.goto('/settings/data');
   await page.getByRole('link', { name: /Design kit/ }).click();
   await expect(page).toHaveURL(/\/ui$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Design kit' })).toBeVisible();
