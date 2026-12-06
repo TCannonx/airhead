@@ -43,6 +43,8 @@ test.describe('phone (390 x 844)', () => {
     await page.goto('/settings/work');
     await expect(page.getByRole('heading', { level: 1, name: 'Work and leave' })).toBeVisible();
     await expect(page.getByTestId('compact-title')).toHaveCount(0);
+    // The page is long only once the work settings have loaded.
+    await expect(page.getByRole('button', { name: 'Save work settings' })).toBeVisible();
     await page.getByRole('main').evaluate((el) => el.scrollTo(0, 600));
     await expect(page.getByTestId('compact-title')).toHaveText('Work and leave');
     await page.getByRole('main').evaluate((el) => el.scrollTo(0, 0));
