@@ -32,7 +32,7 @@ test.describe('phone (390 x 844)', () => {
     await expect(tabs.getByRole('link', { name: 'Insights' })).toHaveCount(0);
     // Today still reaches Calendar, and the gear opens Settings.
     await tabs.getByRole('link', { name: 'Today' }).click();
-    await page.getByRole('link', { name: 'Calendar' }).click();
+    await page.getByRole('link', { name: 'Calendar ›' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Calendar' })).toBeVisible();
     await tabs.getByRole('link', { name: 'Capture' }).click();
     await page.getByRole('link', { name: 'Settings' }).click();

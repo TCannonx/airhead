@@ -136,19 +136,20 @@ describe('Questions (Tasks 12.2, 20.4)', () => {
     expect(within(list).queryByText(/^From /)).toBeNull();
   });
 
-  it('Today: "Airhead has N questions" links to the Inbox; nothing when none are open', async () => {
+  it('Today: open questions are Suggestions cards with an "All N" link', async () => {
     await seed();
     await seed({ question: 'How many people?' });
     renderAt('/today');
-    const card = await screen.findByRole('link', { name: /Airhead has 2 questions/ });
-    expect(card).toHaveAttribute('href', '/suggestions');
+    const list = await screen.findByRole('list', { name: 'Suggestions' });
+    expect(within(list).getByText('Who are the sandwiches for?')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'All 2 ›' })).toHaveAttribute('href', '/suggestions');
   });
 
   it('Today shows no card with no open questions', async () => {
     await seed({ status: 'answered', answer: 'Work' });
     renderAt('/today');
-    await screen.findByRole('link', { name: 'Evening review' });
-    expect(screen.queryByText(/Airhead has/)).toBeNull();
+    await screen.findByRole('heading', { name: 'Tasks' });
+    expect(screen.queryByRole('list', { name: 'Suggestions' })).toBeNull();
   });
 
   it('Undo of an answer added to an item restores its details', async () => {

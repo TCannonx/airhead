@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { buildEvents, localDate, localMidnight, type CalEvent } from '../../lib/calendar/sources';
 import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
+import { carryOverCandidates } from '../../lib/db/top3';
 import type { Brief, Item } from '../../lib/schemas/records';
 import { fallbackList, type ListTask } from '../../lib/today/fallback';
 import {
@@ -29,6 +30,52 @@ export interface TodayView {
   events: CalEvent[];
   top3: TopTask[];
   also: Item[];
+  /** The Tasks section: Top 3 first, then due today, then overdue (Task 20.5). */
+  tasks: TaskEntry[];
+}
+
+export interface TaskEntry {
+  item: Item;
+  /** Set for the Top 3 (its reason and free slot). */
+  top: TopTask | null;
+  overdue: boolean;
+}
+
+/**
+ * Today's task list: Top 3, then what is due today (and what the brief or the
+ * device picked), then overdue. Unfinished tasks from yesterday count as
+ * overdue, so nothing needs a separate carry-over block.
+ */
+export function buildTaskEntries(
+  tasks: Item[],
+  top3: TopTask[],
+  also: Item[],
+  today: string,
+  tz: string,
+): TaskEntry[] {
+  const seen = new Set<string>();
+  const out: TaskEntry[] = [];
+  const live = tasks.filter((t) => !t.deleted_at && t.status !== 'dropped');
+  const dueDay = (i: Item) => (i.due_at ? localDate(i.due_at, tz) : null);
+  const yesterdays = new Set(carryOverCandidates(live, today, tz).map((i) => i.id));
+  const isOverdue = (i: Item) =>
+    i.status === 'open' && (yesterdays.has(i.id) || (dueDay(i) ?? today) < today);
+  const add = (item: Item, top: TopTask | null) => {
+    if (seen.has(item.id)) return;
+    seen.add(item.id);
+    out.push({ item, top, overdue: isOverdue(item) });
+  };
+  for (const t of top3) add(t.item, t);
+  const byDue = (a: Item, b: Item) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9');
+  const doneToday = (i: Item) =>
+    i.status === 'done' && !!i.completed_at && localDate(i.completed_at, tz) === today;
+  for (const i of live
+    .filter((t) => (t.status === 'open' && dueDay(t) === today) || doneToday(t))
+    .sort(byDue))
+    add(i, null);
+  for (const i of also) add(i, null);
+  for (const i of live.filter(isOverdue).sort(byDue)) add(i, null);
+  return out;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -105,7 +152,14 @@ export function useToday(): TodayView | undefined {
     const also = brief.content.also_today
       .map((id) => byId.get(id))
       .filter((i): i is Item => !!i && i.status === 'open' && i.top3_date !== today);
-    return { date: today, brief, events, top3, also };
+    return {
+      date: today,
+      brief,
+      events,
+      top3,
+      also,
+      tasks: buildTaskEntries(tasks, top3, also, today, tz),
+    };
   }
 
   // No brief yet (or offline): the device's own list, with slots from today's calendar.
@@ -151,7 +205,14 @@ export function useToday(): TodayView | undefined {
       top3.push({ item: t, why: null, slot: null, minutes: 30 });
   }
   const also = list.also_today.map((id) => byId.get(id)).filter((i): i is Item => !!i);
-  return { date: today, brief: null, events, top3, also };
+  return {
+    date: today,
+    brief: null,
+    events,
+    top3,
+    also,
+    tasks: buildTaskEntries(tasks, top3, also, today, tz),
+  };
 }
 
 /** "08:00–08:15" as a time block on today's date (local), for "Block". */

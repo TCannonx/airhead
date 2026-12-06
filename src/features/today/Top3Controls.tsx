@@ -1,14 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { useDb } from '../../lib/db/context';
-import { carryOver, completeTask, dropTask } from '../../lib/db/review';
-import { addToTop3, carryOverCandidates, removeFromTop3, swapIntoTop3 } from '../../lib/db/top3';
+import { addToTop3, removeFromTop3, swapIntoTop3 } from '../../lib/db/top3';
 import type { Item } from '../../lib/schemas/records';
-import { addDays } from '../../lib/holidays/easter';
-import { deviceTimeZone } from '../calendar/useCalendarData';
 import { todayKey } from '../leave/useWork';
 import { Button } from '../../ui/Button';
-import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 
 /** "Add to today's Top 3" on a task, with a swap choice when three are already picked (Task 5.8). */
 export function Top3Button({ item }: { item: Item }) {
@@ -59,57 +54,5 @@ export function Top3Button({ item }: { item: Item }) {
         </div>
       )}
     </div>
-  );
-}
-
-/** Morning cards for yesterday's unfinished tasks: Done, Today or Drop (Task 5.8). */
-export function CarryOverCards() {
-  const db = useDb();
-  const tz = deviceTimeZone();
-  const today = todayKey();
-  const items = useLiveQuery(
-    async () =>
-      carryOverCandidates(await db.items.where('type').equals('task').toArray(), today, tz),
-    [db, today, tz],
-  );
-  if (!items?.length) return null;
-  const yesterday = addDays(today, -1);
-  return (
-    <Section title="From yesterday">
-      <GroupedList label="From yesterday">
-        {items.map((i) => (
-          <GroupedListItem key={i.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span className="min-w-0 flex-1 text-body font-medium break-words">{i.title}</span>
-            <span className="flex gap-2">
-              <Button
-                size="sm"
-                aria-label={`Done: ${i.title}`}
-                onClick={() => void completeTask(db, i.id)}
-              >
-                Done
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                aria-label={`Today: ${i.title}`}
-                onClick={() =>
-                  void carryOver(db, i, yesterday, tz).then(() => addToTop3(db, i.id, today))
-                }
-              >
-                Today
-              </Button>
-              <Button
-                size="sm"
-                variant="plain"
-                aria-label={`Drop: ${i.title}`}
-                onClick={() => void dropTask(db, i.id)}
-              >
-                Drop
-              </Button>
-            </span>
-          </GroupedListItem>
-        ))}
-      </GroupedList>
-    </Section>
   );
 }

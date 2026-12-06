@@ -82,7 +82,7 @@ for (const [name, size] of [
       await expect(page.getByText('Nothing waiting. Everything is sorted.')).toBeVisible();
     });
 
-    test('Today shows the Top 3 and ticks a task done', async ({ page }) => {
+    test('Today shows the task in Tasks and ticks it done', async ({ page }) => {
       await capture(page, 'Post the parcel');
       await page.goto('/suggestions');
       await page
@@ -99,15 +99,18 @@ for (const [name, size] of [
       await page.getByRole('button', { name: 'Add to today’s Top 3' }).click();
       await expect(page.getByRole('button', { name: 'Remove from today’s Top 3' })).toBeVisible();
       await open(page, '/today', 'Today');
-      const top = page.getByRole('main').getByRole('list', { name: 'Top 3' });
+      const top = page.getByRole('main').getByRole('list', { name: 'Tasks' });
       const done = top.getByRole('checkbox', { name: 'Done: Post the parcel' });
       await expect(done).toBeVisible();
       await axe(page);
       if (name === 'phone') await touchTargets(page);
-      // A pinned task stays in the Top 3, ticked and struck through.
+      // A pinned task stays in Tasks, ticked and struck through.
       await done.click(); // controlled: the tick lands once the database answers
       await expect(done).toBeChecked();
-      await expect(page.getByRole('link', { name: 'Evening review' })).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: 'Calendar ›' })).toBeVisible();
+      await expect(
+        page.getByRole('main').getByRole('link', { name: 'Evening review' }),
+      ).toHaveCount(0);
     });
 
     test('Evening review shows its empty state and goes back to Today', async ({ page }) => {
