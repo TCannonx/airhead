@@ -10,8 +10,9 @@ import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
 import { baseRecord, newItem, save } from '../../lib/db/repository';
 import { updateSettingsData } from '../../lib/db/settings';
-import { followUpSchema, type Brief } from '../../lib/schemas/records';
+import { followUpSchema, type Brief, type Item } from '../../lib/schemas/records';
 import { AppLockProvider } from '../applock/AppLockProvider';
+import { buildTaskEntries } from './useToday';
 
 const U = LOCAL_USER_ID;
 const db = () => openUserDb(U);
@@ -179,6 +180,71 @@ describe('Today in three sections (Task 20.5)', () => {
     ).toBeVisible();
   });
 
+  it('plan footnote links ready and read items, and is hidden in the glance panel', async () => {
+    const d = db();
+    const b = brief();
+    await save(d, 'briefs', {
+      ...b,
+      content: {
+        ...b.content,
+        plan: {
+          prepare_now: [],
+          clashes: [],
+          surfacing: [{ item_id: T3, title: 'Book flights' }],
+          reading: { item_id: T1, title: 'Long read' },
+          left_out: null,
+        },
+      },
+    });
+    d.close();
+    renderAt('/today');
+    expect(await screen.findByRole('link', { name: 'Ready today: Book flights' })).toHaveAttribute(
+      'href',
+      `/library/item/${T3}`,
+    );
+    expect(screen.getByRole('link', { name: 'Read: Long read' })).toHaveAttribute(
+      'href',
+      `/library/item/${T1}`,
+    );
+  });
+
+  it('the glance panel has no plan footnote', async () => {
+    const d = db();
+    const b = brief();
+    await save(d, 'briefs', {
+      ...b,
+      content: {
+        ...b.content,
+        plan: { prepare_now: ['Pack'], clashes: [], surfacing: [], reading: null, left_out: null },
+      },
+    });
+    d.close();
+    renderAt('/library', 1440);
+    const glance = await screen.findByLabelText('Today at a glance');
+    await within(glance).findByRole('list', { name: 'Tasks' });
+    expect(within(glance).queryByText(/From your plan/)).not.toBeInTheDocument();
+  });
+
+  it('Undo stays after the last suggestion is dismissed, and brings the card back', async () => {
+    const d = db();
+    await save(
+      d,
+      'items',
+      newItem(U, { type: 'event', title: 'Maybe drinks', status: 'suggested' }),
+    );
+    d.close();
+    const user = userEvent.setup();
+    renderAt('/today');
+    const list = await screen.findByRole('list', { name: 'Suggestions' });
+    await user.click(await within(list).findByRole('button', { name: /^Dismiss/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Suggestions' })).not.toBeInTheDocument(),
+    );
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    await user.click(undo);
+    expect(await screen.findByRole('list', { name: 'Suggestions' })).toBeInTheDocument();
+  });
+
   it('no plan footnote without plan lines', async () => {
     const d = db();
     await save(d, 'briefs', brief());
@@ -265,7 +331,8 @@ describe('Today in three sections (Task 20.5)', () => {
     expect(screen.queryByText(/Yesterday you cleared four tasks/)).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Where are you working?' })).not.toBeInTheDocument();
     expect(screen.queryByText('From yesterday')).not.toBeInTheDocument();
-    expect(screen.queryByText(/leave/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Leave: .* left/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Leave' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Ideas from Scout' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Evening review' })).not.toBeInTheDocument();
   });
@@ -296,5 +363,35 @@ describe('Today in three sections (Task 20.5)', () => {
     renderAt('/library', 1440);
     const glance = await screen.findByLabelText('Today at a glance');
     expect(within(glance).getByRole('list', { name: 'Tasks' })).toBeInTheDocument();
+  });
+});
+
+describe('buildTaskEntries grouping (Task 20.5)', () => {
+  const task = (title: string, extra: Partial<Item> = {}): Item =>
+    newItem(U, { type: 'task', title, ...extra });
+  it('Top 3 first, then due today, then overdue, when more than three compete', () => {
+    const top = [task('A', { top3_date: '2026-07-15' }), task('B', { top3_date: '2026-07-15' })];
+    const today1 = task('Today late', { due_at: '2026-07-15T15:00:00.000Z' });
+    const today2 = task('Today early', { due_at: '2026-07-15T08:00:00.000Z' });
+    const over1 = task('Overdue new', { due_at: '2026-07-14T10:00:00.000Z' });
+    const over2 = task('Overdue old', { due_at: '2026-07-10T10:00:00.000Z' });
+    const yest = task('Yesterday pick', { top3_date: '2026-07-14' });
+    const entries = buildTaskEntries(
+      [over1, today1, ...top, over2, today2, yest],
+      top.map((item) => ({ item, why: null, slot: null, minutes: 30 })),
+      [],
+      '2026-07-15',
+      'UTC',
+    );
+    expect(entries.map((e) => e.item.title)).toEqual([
+      'A',
+      'B',
+      'Today early',
+      'Today late',
+      'Overdue old',
+      'Overdue new',
+      'Yesterday pick',
+    ]);
+    expect(entries.map((e) => e.overdue)).toEqual([false, false, false, false, true, true, true]);
   });
 });

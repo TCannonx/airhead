@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useDb } from '../../lib/db/context';
 import { update } from '../../lib/db/repository';
@@ -27,22 +27,47 @@ function prepByItem(view: TodayView): Map<string, string> {
  * Plan lines that name no event (the plan's prepare, clash, ready and read
  * lines) as one footnote. Lines that match an event show under it instead.
  */
-function planFootnote(view: TodayView): string | null {
+function planFootnote(view: TodayView): ReactNode {
   const plan = view.brief?.content.plan;
   if (!plan) return null;
-  const parts = [
+  const parts: ReactNode[] = [
     ...(plan.prepare_now.length ? [`Prepare: ${plan.prepare_now.join(', ')}`] : []),
     ...plan.clashes.map((c) => `Clash: ${c}`),
-    ...plan.surfacing.map((x) => `Ready today: ${x.title}`),
-    ...(plan.reading ? [`Read: ${plan.reading.title}`] : []),
+    ...plan.surfacing.map((x) => (
+      <Link key={x.item_id} to={`/library/item/${x.item_id}`} className="text-accent">
+        Ready today: {x.title}
+      </Link>
+    )),
+    ...(plan.reading
+      ? [
+          <Link
+            key={plan.reading.item_id}
+            to={`/library/item/${plan.reading.item_id}`}
+            className="text-accent"
+          >
+            Read: {plan.reading.title}
+          </Link>,
+        ]
+      : []),
     ...(plan.left_out ? [plan.left_out] : []),
   ];
-  return parts.length ? `From your plan: ${parts.join(' · ')}` : null;
+  if (!parts.length) return null;
+  return (
+    <>
+      From your plan:{' '}
+      {parts.map((x, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          {x}
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 export function TodayEvents({ view, compact = false }: { view: TodayView; compact?: boolean }) {
   const prep = prepByItem(view);
-  const note = planFootnote(view);
+  const note = compact ? null : planFootnote(view);
   return (
     <Section
       title="Events"
@@ -261,24 +286,28 @@ export function TodayTasks({ view, compact = false }: { view: TodayView; compact
 export function TodaySuggestions() {
   const list = useSuggestions();
   const [status, setStatus] = useState<{ text: string; undo?: () => Promise<void> }>({ text: '' });
-  if (!list || list.length === 0) return null;
+  if (!list || (list.length === 0 && !status.text)) return null;
   return (
     <Section
       title="Suggestions"
       action={
-        <Link
-          to="/suggestions"
-          className="-mr-2 inline-flex min-h-11 items-center px-2 text-footnote font-medium text-accent"
-        >
-          All {list.length} ›
-        </Link>
+        list.length > 0 ? (
+          <Link
+            to="/suggestions"
+            className="-mr-2 inline-flex min-h-11 items-center px-2 text-footnote font-medium text-accent"
+          >
+            All {list.length} ›
+          </Link>
+        ) : undefined
       }
     >
-      <GroupedList label="Suggestions">
-        {list.slice(0, 2).map((s) => (
-          <SuggestionCard key={s.key} s={s} onDone={(text, undo) => setStatus({ text, undo })} />
-        ))}
-      </GroupedList>
+      {list.length > 0 && (
+        <GroupedList label="Suggestions">
+          {list.slice(0, 2).map((s) => (
+            <SuggestionCard key={s.key} s={s} onDone={(text, undo) => setStatus({ text, undo })} />
+          ))}
+        </GroupedList>
+      )}
       <p className="mt-2 px-4 text-footnote text-fg-muted" role="status" aria-live="polite">
         {status.text}
         {status.undo && (
