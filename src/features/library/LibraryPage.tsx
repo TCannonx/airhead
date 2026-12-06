@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Page } from '../../app/Page';
 import { useDb } from '../../lib/db/context';
+import { useLab } from '../../lib/labs';
 import { filterLibrary, TYPE_LABELS } from '../../lib/db/sorting';
 import { useSearch } from '../../lib/search/useSearch';
 import type { ItemType } from '../../lib/schemas/records';
@@ -55,6 +56,7 @@ export default function LibraryPage() {
   const location = useLocation();
   const focusSearch = (location.state as { focusSearch?: number } | null)?.focusSearch;
   const results = useSearch(db, query);
+  const pagesLab = useLab('pages');
 
   // "/" (desktop) navigates here asking for the search box.
   useEffect(() => {
@@ -115,7 +117,9 @@ export default function LibraryPage() {
           <Section>
             <GroupedList>
               <ListRow icon="list" iconTint="bg-accent" title="Lists" to="/library/lists" />
-              <ListRow icon="library" iconTint="bg-accent" title="Pages" to="/library/pages" />
+              {pagesLab && (
+                <ListRow icon="library" iconTint="bg-accent" title="Pages" to="/library/pages" />
+              )}
               <ListRow icon="library" iconTint="bg-accent" title="Topics" to="/library/topics" />
               <ListRow icon="trash" iconTint="bg-fg-subtle" title="Trash" to="/library/trash" />
             </GroupedList>

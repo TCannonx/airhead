@@ -26,7 +26,8 @@ export const LAB_INFO: Record<LabKey, { label: string; about: string }> = {
   },
   pages: {
     label: 'Pages and Topics',
-    about: 'Your pages and their AI summaries, under Library.',
+    about:
+      'The Pages index under Library, and pages for projects, places and repeating events. People and topics stay on.',
   },
   checkup: {
     label: 'Memory check-up',
@@ -50,6 +51,14 @@ export const INSIGHTS_LABS = ['insights', 'weekly_review', 'plan_costs'] as cons
 export function labRouteOpen(lab: LabKey | readonly LabKey[], labs: Record<LabKey, boolean>) {
   const keys: readonly LabKey[] = typeof lab === 'string' ? [lab] : lab;
   return keys.some((k) => labs[k]);
+}
+
+/**
+ * Spec §13: person and topic pages stay core. The pages Lab hides only the Pages index and project,
+ * place and series pages (Stage 2 final review, I3).
+ */
+export function pageNeedsLab(kind: string): boolean {
+  return kind !== 'person' && kind !== 'topic';
 }
 
 /** Only a real `true` turns a Lab on; anything missing or invalid is off. */
