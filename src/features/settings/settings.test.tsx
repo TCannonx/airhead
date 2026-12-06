@@ -147,6 +147,13 @@ describe('Settings overview (Task 20.7)', () => {
     );
     expect(searchSettings('   ')).toEqual([]);
   });
+
+  it.each(['quiet', 'quiet hours', 'Do not disturb', 'weekly review', 'evening review'])(
+    'searching "%s" finds Notifications (final review M6)',
+    (q) => {
+      expect(searchSettings(q).map((e) => e.path)).toContain('/settings/notifications');
+    },
+  );
 });
 
 /** Old section heading → the one sub-page that holds it. */

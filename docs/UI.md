@@ -55,7 +55,7 @@ System font: SF Pro on Apple devices (`-apple-system`), Segoe UI on Windows.
 
 ## App shell
 
-- **Phone** (< 768 px): top bar with the brand (or the page title once scrolled), sync status, Calendar and the Settings gear; bottom tab bar with four tabs: Capture, Today, Library, Ask. Today carries a count badge for suggestions and unfiled captures. Suggestions is reached from Today and the sidebar; `/inbox` redirects to `/suggestions`. Insights and other Labs are reached from Settings once switched on.
+- **Phone** (< 768 px): top bar with the brand (or the page title once scrolled), sync status and the Settings gear; bottom tab bar with four tabs: Capture, Today, Library, Ask. Calendar opens from Today's Events (`Calendar ›`). Today carries a count badge for suggestions and unfiled captures. Suggestions is reached from Today (its cards' `All N ›`, or a quiet "Nothing needs you · Done by Airhead" row when there are none) and the sidebar; `/inbox` redirects to `/suggestions`. Insights and other Labs are reached from Settings once switched on.
 - **iPad** (768–1279 px): sidebar plus one pane. **Desktop** (≥ 1280 px): sidebar, pane and the Today side panel.
 - Every page is a `Page` (from `src/app/Page.tsx`): a 768 px reading column (`wide` for the calendar) topped by a `PageHeader`. Page gutters come from the shell's `<main>`; pages add no outer padding.
 
@@ -73,7 +73,7 @@ System font: SF Pro on Apple devices (`-apple-system`), Segoe UI on Windows.
 | `SegmentedControl` | Two to five exclusive choices (Day / Week / Month) | A radio group; arrows, Home, End |
 | `Sheet` | Forms and details over the page | Bottom sheet on the phone, centred dialog from iPad width; focus trap, Esc, backdrop and Close button close it, focus returns |
 | `EmptyState` | A list or page with nothing in it | Title, one sentence, optional action |
-| `Toast` | Short confirmation with one action (Undo) | `role="status"`, dismisses itself after 8 s |
+| `Toast` | Short confirmation with one action (Undo) | `role="status"`, dismisses itself after 8 s (Capture's "Saved · View" uses 4 s); the timer pauses while hovered or while focus is inside |
 | `TextField`, `TextArea`, `Select` | Labelled form fields | `hint` and `error` are wired to `aria-describedby`; error sets `aria-invalid` |
 | `Toggle` | On/off settings | `role="switch"`, label on the left |
 | `ToolButton` | Editing toolbars (note formatting, ink tools) | Quiet until pressed (`pressed` sets `aria-pressed`); 32 px with a mouse, 44 px on touch |
