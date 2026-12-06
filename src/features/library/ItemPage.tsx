@@ -19,7 +19,7 @@ import {
 import { inWorkshop, leaveWorkshop, sendToWorkshop } from '../../lib/db/workshop';
 import type { Item, ItemType } from '../../lib/schemas/records';
 import { Top3Button } from '../today/Top3Controls';
-import { FollowUpList } from '../inbox/FollowUps';
+import { FollowUpList } from '../suggestions/FollowUps';
 import { PlanPanel } from '../plan/PlanPanel';
 import { ItemPages } from './PagesPage';
 import { SnoozeSheet } from '../plan/SnoozeSheet';

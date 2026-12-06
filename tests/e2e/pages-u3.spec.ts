@@ -127,11 +127,11 @@ for (const [name, size] of SIZES) {
       if (name === 'phone') await touchTargets(page, '[role="toolbar"]');
     });
 
-    test('the Workshop page opens from Suggestions', async ({ page }) => {
+    test('the Workshop page opens from Library', async ({ page }) => {
       await capture(page, 'A reading nook');
-      await page.goto('/suggestions');
+      await page.goto('/library');
       await page
-        .getByRole('list', { name: 'Unsorted' })
+        .getByRole('list', { name: 'Unfiled' })
         .getByRole('button', { name: 'Send to Workshop' })
         .click();
       await page

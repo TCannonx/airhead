@@ -71,10 +71,10 @@ for (const [name, size] of [
       if (name === 'phone') await touchTargets(page);
     });
 
-    test('Suggestions page sorts a capture by hand and shows the empty state', async ({ page }) => {
+    test('Library sorts an unfiled capture by hand and shows the empty line', async ({ page }) => {
       await capture(page, 'Buy stamps');
-      await open(page, '/suggestions', 'Suggestions');
-      const unsorted = page.getByRole('list', { name: 'Unsorted' });
+      await open(page, '/library', 'Library');
+      const unsorted = page.getByRole('list', { name: 'Unfiled' });
       await expect(unsorted).toContainText('Buy stamps');
       await axe(page);
       if (name === 'phone') await touchTargets(page);
@@ -84,9 +84,9 @@ for (const [name, size] of [
 
     test('Today shows the task in Tasks and ticks it done', async ({ page }) => {
       await capture(page, 'Post the parcel');
-      await page.goto('/suggestions');
+      await page.goto('/library');
       await page
-        .getByRole('list', { name: 'Unsorted' })
+        .getByRole('list', { name: 'Unfiled' })
         .getByRole('button', { name: 'Sort as Task' })
         .click();
       await expect(page.getByText('Nothing waiting. Everything is sorted.')).toBeVisible();
@@ -129,7 +129,7 @@ test.describe('11.U2 pages in dark mode', () => {
 
   test('lists sit on the dark surface over a black canvas', async ({ page }) => {
     await capture(page, 'Dark mode check');
-    for (const [path, title, list] of [['/suggestions', 'Suggestions', 'Unsorted']] as const) {
+    for (const [path, title, list] of [['/library', 'Library', 'Unfiled']] as const) {
       await open(page, path, title);
       expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
         'rgb(0, 0, 0)',

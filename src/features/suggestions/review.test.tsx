@@ -71,7 +71,7 @@ beforeEach(async () => {
 });
 
 describe('Suggestions → unsure items (Task 20.4)', () => {
-  it('shows an unsure item as a card with Accept, not the capture in Unsorted', async () => {
+  it('shows an unsure item as a card with Accept, not the capture in Unfiled', async () => {
     await seedUnsure();
     renderInbox();
     const review = await screen.findByRole('list', { name: 'Needs you' });
@@ -81,9 +81,7 @@ describe('Suggestions → unsure items (Task 20.4)', () => {
     expect(
       await within(review).findByRole('button', { name: 'Accept: Garden thing' }),
     ).toBeVisible();
-    // The capture waits as a card, so Unsorted is empty.
-    expect(await screen.findByText('Nothing waiting. Everything is sorted.')).toBeVisible();
-    expect(screen.queryByRole('list', { name: 'Unsorted' })).not.toBeInTheDocument();
+    // The capture waits as a card, so it is not also listed in Library's Unfiled (see unfiled.test.tsx).
   });
 
   it('Accept keeps the type: no correction, capture sorted', async () => {

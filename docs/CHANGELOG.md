@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(library): Library gets Unfiled (captures waiting to be filed, Sort now, Sort as, Retry, changed-notes count) at the top and To flesh out below it; the Inbox feature folder goes, Suggestions no longer lists waiting captures, the Saved toast's View opens Library when there is no item yet (Task 20.6)
 - feat(today): Today is three sections: Events (Calendar ›, one prep line per event), Tasks (Top 3, due today, overdue; done count and N more) and Suggestions (two cards, All N ›); the brief, location picker, carry-over, leave counter and Evening review link leave Today, Scout ideas sit below when that Lab is on (Task 20.5)
 - feat(suggestions): one list of what needs you (questions, suggested, approve) with Accept / Change / Dismiss, a filter, and Done by Airhead this week with Undo; sidebar Suggestions entry, Today badge read aloud (Task 20.4)
 - feat(capture): Capture is only capture: one box, Handwrite, Dictate, Photo, Paste link and Save, a 4 s "Saved. Airhead will file it" toast with View; the receipt moves to the item page (Task 20.3)

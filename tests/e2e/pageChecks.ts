@@ -85,9 +85,9 @@ export async function capture(page: Page, text: string) {
 /** Captures a text and sorts it by hand as the given type. */
 export async function captureAs(page: Page, text: string, type: string) {
   await capture(page, text);
-  await page.goto('/suggestions');
+  await page.goto('/library');
   await page
-    .getByRole('list', { name: 'Unsorted' })
+    .getByRole('list', { name: 'Unfiled' })
     .getByRole('button', { name: `Sort as ${type}` })
     .click();
   await expect(page.getByText('Nothing waiting. Everything is sorted.')).toBeVisible();

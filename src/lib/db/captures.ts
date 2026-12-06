@@ -93,7 +93,7 @@ export async function createCapture(
     text,
     url,
     kind: input.photo ? 'image' : url ? 'link' : 'text',
-    // A link on its own is handled by the free rules (reading item), so it doesn't wait in the Inbox.
+    // A link on its own is handled by the free rules (reading item), so it doesn't wait in Unfiled.
     ...(url && linkOnly ? { status: 'sorted' as const, sorted_at: at } : {}),
     ...(when
       ? when.confident

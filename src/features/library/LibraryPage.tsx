@@ -15,6 +15,8 @@ import { ListRow } from '../../ui/ListRow';
 import { Select } from '../../ui/Select';
 import { TextField } from '../../ui/TextField';
 import NewNoteButtons from '../notes/NewNoteButtons';
+import { ToFleshOut } from './ToFleshOut';
+import { UnfiledSection } from './UnfiledSection';
 
 const TABS: { label: string; type: ItemType | null }[] = [
   { label: 'All', type: null },
@@ -95,7 +97,7 @@ export default function LibraryPage() {
               {results?.map((r) => (
                 <ItemLink
                   key={`${r.kind}:${r.id}`}
-                  to={r.kind === 'item' ? `/library/item/${r.id}` : '/suggestions'}
+                  to={r.kind === 'item' ? `/library/item/${r.id}` : '/library'}
                   title={r.title}
                   kind={r.itemType ? TYPE_LABELS[r.itemType] : 'Capture'}
                 />
@@ -105,6 +107,8 @@ export default function LibraryPage() {
         </Section>
       ) : (
         <>
+          <UnfiledSection />
+          <ToFleshOut />
           <Section title="New">
             <NewNoteButtons size="sm" />
           </Section>

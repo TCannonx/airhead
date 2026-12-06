@@ -35,14 +35,14 @@ beforeEach(async () => {
   await db().delete();
 });
 
-describe('Inbox', () => {
+describe('Library', () => {
   it('lists unsorted captures and sorts one by hand (recording a correction)', async () => {
     const d = db();
     await createCapture(d, U, { text: 'ring the plumber' });
     d.close();
-    renderAt('/suggestions');
+    renderAt('/library');
 
-    const unsorted = await screen.findByRole('list', { name: 'Unsorted' });
+    const unsorted = await screen.findByRole('list', { name: 'Unfiled' });
     const card = await within(unsorted).findByText('ring the plumber');
     expect(card).toBeVisible();
     await userEvent.click(within(unsorted).getByRole('button', { name: 'Sort as Task' }));
@@ -56,7 +56,7 @@ describe('Inbox', () => {
   });
 
   it('has a "To flesh out" section', async () => {
-    renderAt('/suggestions');
+    renderAt('/library');
     expect(await screen.findByRole('heading', { name: 'To flesh out' })).toBeVisible();
   });
 });

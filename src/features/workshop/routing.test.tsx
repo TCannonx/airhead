@@ -93,13 +93,13 @@ describe('Send to Workshop (Task 11.2)', () => {
     expect(workshopTitle('x'.repeat(100))).toHaveLength(80);
   });
 
-  it('the Inbox Unsorted card has the button; the capture moves to "To flesh out"', async () => {
+  it('the Library Unfiled card has the button; the capture moves to "To flesh out"', async () => {
     const d = db();
     await save(d, 'captures', newCapture(U, { text: 'plan the attic' }));
     d.close();
     const user = userEvent.setup();
-    renderAt('/suggestions');
-    const unsorted = await screen.findByRole('list', { name: 'Unsorted' });
+    renderAt('/library');
+    const unsorted = await screen.findByRole('list', { name: 'Unfiled' });
     await user.click(await within(unsorted).findByRole('button', { name: 'Send to Workshop' }));
     const flesh = await screen.findByRole('list', { name: 'To flesh out' });
     expect(await within(flesh).findByRole('link', { name: 'Plan the attic' })).toBeVisible();

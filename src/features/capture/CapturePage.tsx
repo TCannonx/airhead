@@ -170,9 +170,8 @@ export default function CapturePage() {
       .equals(captureId)
       .filter((i) => !i.deleted_at)
       .first();
-    // Temporary (Task 20.3): until Task 20.6 moves Unfiled into Library, unsorted
-    // captures are listed on /suggestions. 20.6 changes this to /library.
-    void navigate(item ? `/library/item/${item.id}` : '/suggestions');
+    // Not sorted yet: Library shows it under Unfiled, at the top.
+    void navigate(item ? `/library/item/${item.id}` : '/library');
   }
 
   return (

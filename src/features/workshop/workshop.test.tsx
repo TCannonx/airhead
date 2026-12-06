@@ -84,10 +84,10 @@ beforeEach(async () => {
 });
 
 describe('Workshop (Task 7.6)', () => {
-  it('the Inbox "To flesh out" opens the Workshop; Auto flesh-out shows the draft', async () => {
+  it('the Library "To flesh out" opens the Workshop; Auto flesh-out shows the draft', async () => {
     const item = await idea();
     const { service, calls } = fakeWorkshop(item.id);
-    const router = renderAt('/suggestions', { ...localServices(), workshop: service });
+    const router = renderAt('/library', { ...localServices(), workshop: service });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('link', { name: 'Garden shed' }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/workshop/${item.id}`));

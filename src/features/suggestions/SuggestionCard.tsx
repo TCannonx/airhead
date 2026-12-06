@@ -21,8 +21,8 @@ import type { Suggestion, SuggestionSource } from '../../lib/suggestions/build';
 import { Button } from '../../ui/Button';
 import { buttonClasses } from '../../ui/buttonClasses';
 import { GroupedListItem } from '../../ui/GroupedList';
-import { ApproveButtons } from '../inbox/AiActions';
-import { Answers } from '../inbox/FollowUps';
+import { ApproveButtons } from './AiActions';
+import { Answers } from './FollowUps';
 import { useWork } from '../leave/useWork';
 
 /** Until Settings › Airhead and AI exists (Task 20.7), a fact's Change opens Settings. */

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { dispatchSortingFor, lit, sql, userIdFor, waitForSql } from './db.ts';
-import { capture, openSuggestions, signIn } from './helpers.ts';
+import { capture, openLibrary, signIn } from './helpers.ts';
 
 // Background sorting with no tap (TEST-MATRIX gaps 6 and 19): the scheduler's
 // SQL (dispatch_sort_batches, what pg_cron runs every 5 minutes) → pg_net →
@@ -47,13 +47,12 @@ test('a capture is sorted in the background with no tap, and the item reaches th
       await expect(item).toBeVisible({ timeout: 5_000 });
     }).toPass({ timeout: 60_000 });
   }
-  await openSuggestions(a);
-  await expect(a.getByText('Nothing waiting. Everything is sorted.')).toBeVisible({
-    timeout: 30_000,
-  });
+  // Unfiled is hidden when nothing waits (the empty line only follows filing in view).
+  await openLibrary(a);
+  await expect(a.getByRole('heading', { name: 'Unfiled' })).toHaveCount(0, { timeout: 30_000 });
 });
 
-test('at the monthly AI limit the batch is skipped, the capture stays Unsorted and the app says why', async ({
+test('at the monthly AI limit the batch is skipped, the capture stays Unfiled and the app says why', async ({
   browser,
 }) => {
   const email = `e2e-cap-${Date.now()}@example.test`;
@@ -99,9 +98,9 @@ test('at the monthly AI limit the batch is skipped, the capture stays Unsorted a
     sql(`select count(*) from public.items where user_id = ${lit(user)} and deleted_at is null`),
   ).toBe('0');
 
-  // On the device it is still Unsorted, and Sort now explains the limit.
-  await openSuggestions(a);
-  const unsorted = a.getByRole('list', { name: 'Unsorted' });
+  // On the device it is still Unfiled, and Sort now explains the limit.
+  await openLibrary(a);
+  const unsorted = a.getByRole('list', { name: 'Unfiled' });
   await expect(unsorted.getByText(text)).toBeVisible();
   await a.getByRole('button', { name: 'Sort now' }).click();
   await expect(

@@ -1,7 +1,7 @@
 import { Page } from '../../app/Page';
 import { EmptyState } from '../../ui/EmptyState';
 import { GroupedList, Section } from '../../ui/GroupedList';
-import { DoneLog } from '../inbox/AiActions';
+import { DoneLog } from './AiActions';
 import { useDoneThisWeek } from './useSuggestions';
 
 /** What Airhead changed by itself this week (Monday start), each with Undo (Task 20.4). */

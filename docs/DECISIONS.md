@@ -1839,7 +1839,7 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 
 ## 2026-12-05: Capture is only capture (Task 20.3)
 
-- **Temporary:** the Saved toast's View opens `/suggestions` when the capture has no item yet, because unsorted captures are listed there until Task 20.6 moves Unfiled into Library. Task 20.6 changes it to `/library`. When an item exists, View opens `/library/item/<id>` (the first non-deleted item with that `capture_id`, looked up at click time).
+- The Saved toast's View opens `/library` when the capture has no item yet (changed from `/suggestions` by Task 20.6, because Unfiled is at the top of Library). When an item exists, View opens `/library/item/<id>` (the first non-deleted item with that `capture_id`, looked up at click time).
 - **Toast is 4 s.** `TOAST_MS` in `features/capture/toast.ts` is now 4 000 ms (it was 8 000, re-exported from `ui/Toast`, whose own default stays 8 s). The toast action button is now 44 px high (it was 32 px); the phone tap-target e2e check found it.
 - **Capture lists nothing.** Recent, chips, Receipt, Send to Workshop and the Notes section left Capture. Send to Workshop stays on the Unsorted cards. Receipts show on the item page under "What Airhead did". Handwrite calls `createNote`, which `NewNoteButtons` also calls; `NewNoteButtons` stays for the Library.
 - **Dictation** uses Web Speech (`lib/capture/dictation.ts`). Without it, Dictate focuses the box and points to the keyboard microphone.
@@ -1851,7 +1851,7 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **Question cards** say where they came from: `From your capture: …`, or `From your note: "<title>"` for a question about a note. They show the answer chips, the text box with Send, and Skip, which is the old Dismiss and still records a correction. On the item page, questions keep Dismiss.
 - **Change targets:** event and item open `/library/item/:id`. A fact opens `/settings` until Task 20.7 creates `/settings/ai`. A leave proposal opens `/work`. An AI action uses `fixLink`. An AI action with nothing to apply has no Accept, only Change and Dismiss (it was "Fix").
 - **Done by Airhead** (`/suggestions/done`) lists the AI actions applied since Monday 00:00 local time (`weekStartIso`), counted by when they were applied (`updated_at`), each with Undo. Before, the Inbox showed the last 7 days. The Suggestions bottom row shows only when the count is above 0.
-- **Temporary:** Suggestions shows "Waiting to be filed" below the cards. It holds the old Inbox's Unsorted section (Sort now, sorting by hand, Send to Workshop) and "To flesh out", moved unchanged into `src/features/inbox/Waiting.tsx`. Task 20.6 moves them into Library.
+- Suggestions showed "Waiting to be filed" below the cards until Task 20.6 moved it into Library (see "Inbox goes; Library gets Unfiled").
 - **Today still shows its own leave and date cards** until Task 20.5 replaces them with two suggestion cards.
 - **Badge:** `useSuggestionCount` is `buildSuggestions(...).length` plus unsorted or failed captures. It now also counts leave proposals and AI actions waiting for an OK. AppLayout computes it once and passes it to `useAppBadge`. On tablet and desktop the sidebar has Suggestions under Today, and the badge is on Suggestions, not on Today. On the phone the Today tab keeps the badge, and its accessible name is "Today, N waiting".
 
@@ -1865,3 +1865,13 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **Location picker.** It left Today. It is still in the desktop side panel. On the phone nothing shows it until Settings gets a Work and leave row (Task 20.7); the per-day location can still be set in the work calendar data only through that panel. Flagged for Task 20.7.
 - **Scout ideas** render below Suggestions as their own section titled "Scout ideas" only when the `scout` Lab is on (`ScoutCards` takes a `title`, default "Ideas", which Insights keeps).
 - **Desktop glance panel** now shows Tasks and Events (it showed Top 3 and events).
+
+## 2026-12-06: Inbox goes; Library gets Unfiled (Task 20.6)
+
+- **Unfiled** (`UnfiledSection`) is the first section on Library (under the search box, not shown while searching), then **To flesh out** (`ToFleshOut`, always shown, with its hint when empty). Unfiled holds the old Unsorted rows (`unsorted` and `failed` captures), Sort now, Sort as, Send to Workshop, the receipt, and a line "N notes changed and are waiting for Airhead." when changed notes wait. The list is labelled `Unfiled` (was `Unsorted`). Suggestions no longer shows waiting captures.
+- **Empty state.** Unfiled is hidden when nothing waits. When the last waiting item is filed during a visit (Sort now, Sort as, Send to Workshop), the section is replaced by one line, "Nothing waiting. Everything is sorted.", with the Sort now result above it, so the owner gets feedback. It is not shown on a fresh visit with nothing waiting. The sync spec that waited for this line after a background sort now asserts that the Unfiled heading is absent.
+- **Retry** is new: a `failed` capture shows Retry, which sets it back to `unsorted` (`retryCapture`) and starts Sort now when sorting is available. The brief and spec named Retry, but the old Inbox had none.
+- **Moved, not deleted:** `FollowUps.tsx`, `AiActions.tsx` and their tests, and `review.test.tsx` (the Suggestions cards part) went to `src/features/suggestions/`. The Sort now cases of `sortnow.test.tsx` are `src/features/library/unfiled.test.tsx`. `src/features/inbox/` is gone.
+- **Links.** Workshop's back link and its Not found page now point at Library (the Workshop is reached from To flesh out); search results for a capture open `/library`. `fixLink` still falls back to `/suggestions` for an action with no target, because that is where actions are listed.
+- **Sync specs** use `openLibrary` (pushState, no reload, next to `openSuggestions`) for everything that moved. Not run locally; CI runs them.
+- **Flagged:** the Suggestions badge (`useSuggestionCount`) still counts unsorted or failed captures, which now live in Library. Not changed here.

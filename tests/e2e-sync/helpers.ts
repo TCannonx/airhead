@@ -26,6 +26,18 @@ export async function capture(page: Page, text: string): Promise<void> {
 }
 
 /**
+ * Opens Library (Task 20.6), where Unfiled, Sort now and To flesh out live,
+ * without reloading, like openSuggestions.
+ */
+export async function openLibrary(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/library');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+}
+
+/**
  * Opens the Suggestions page (Task 20.2) without reloading, so a stalled
  * network or a running sync is left alone. There is no Inbox tab any more.
  */
