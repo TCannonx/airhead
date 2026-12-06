@@ -1,3 +1,4 @@
+import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureSchema, itemSchema } from '../schemas/records';
 import { openUserDb, type AirheadDb } from './db';
@@ -52,6 +53,8 @@ describe('local database', () => {
         'series',
         'feeds',
         'external_events',
+        'folders',
+        'item_links',
         'work_days',
         'leave_bookings',
         'briefs',
@@ -165,5 +168,38 @@ describe('requestPersistentStorage', () => {
 
   it('copes with browsers that have no storage manager', async () => {
     expect(await requestPersistentStorage(db, undefined)).toBe(false);
+  });
+});
+
+describe('v16 (Task 21.1)', () => {
+  it('v16 upgrade gives old items null metadata', async () => {
+    const name = '33333333-3333-4333-8333-333333333333';
+    const old = new Dexie(`airhead-${name}`);
+    old.version(15).stores({
+      items:
+        'id, type, status, capture_id, list_id, start_at, due_at, server_updated_at, deleted_at, [type+status]',
+    });
+    // An item as an older app stored it, without the v16 columns.
+    const { folder_id, occurred_at, about, meta_status, ...legacy } = newItem(name, {
+      type: 'note',
+      title: 'Before folders',
+    });
+    expect([folder_id, occurred_at, about, meta_status]).toEqual([null, null, null, 'pending']);
+    await old.table('items').put(legacy);
+    old.close();
+
+    const upgraded = openUserDb(name);
+    await upgraded.open();
+    const item = await upgraded.items.get(legacy.id);
+    expect(item).toMatchObject({
+      folder_id: null,
+      occurred_at: null,
+      about: null,
+      meta_status: null,
+    });
+    expect(await upgraded.items.where('folder_id').equals('nope').count()).toBe(0);
+    expect(await upgraded.folders.count()).toBe(0);
+    upgraded.close();
+    await upgraded.delete();
   });
 });

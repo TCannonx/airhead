@@ -114,5 +114,23 @@ export function openUserDb(userId: string): AirheadDb {
     pages: 'id, kind, status, server_updated_at',
     page_items: 'id, page_id, item_id, server_updated_at',
   });
+  // v16: folders, item links and item metadata (Task 21.1). Old items get null metadata.
+  db.version(16)
+    .stores({
+      items:
+        'id, type, status, capture_id, list_id, folder_id, start_at, due_at, server_updated_at, deleted_at, [type+status]',
+      folders: 'id, parent_id, kind, server_updated_at',
+      item_links: 'id, from_item_id, to_item_id, server_updated_at',
+    })
+    .upgrade((tx) =>
+      tx
+        .table('items')
+        .toCollection()
+        .modify((item: Record<string, unknown>) => {
+          for (const key of ['folder_id', 'occurred_at', 'about', 'meta_status']) {
+            if (item[key] === undefined) item[key] = null;
+          }
+        }),
+    );
   return db;
 }
