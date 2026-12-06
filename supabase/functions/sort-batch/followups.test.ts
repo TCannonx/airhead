@@ -1,9 +1,16 @@
 // Follow-ups and planning steps (Task 12.1), and answers (Task 12.2): every
 // note that implies more work is moved forward, never left silent.
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
-import { SORT_BATCH_SYSTEM, buildSortMessage } from '../_shared/prompts/sort-batch.v8.ts';
+import { SORT_BATCH_SYSTEM, buildSortMessage } from '../_shared/prompts/sort-batch.v9.ts';
 import type { FollowUpT, SortAnswer, SortedItemT } from '../_shared/schemas/sort.ts';
-import { cleanFollowUps, cleanMentions, MAX_MENTIONS, planningDue, planSort } from './plan.ts';
+import {
+  cleanFollowUps,
+  cleanMentions,
+  MAX_MENTIONS,
+  MAX_OPTIONS,
+  planningDue,
+  planSort,
+} from './plan.ts';
 
 // Monday 9 November 2026, 10:00 in Dublin (GMT).
 const NOW = new Date('2026-11-09T10:00:00Z');
@@ -67,7 +74,7 @@ Deno.test('the prompt asks for planning steps and specific questions, none on cl
 });
 
 Deno.test(
-  'Christmas: event, planning task due before the first Friday with steps, questions',
+  'Christmas: event, planning task due before the first Friday with steps, one question',
   () => {
     const plan = planSort(
       [C1],
@@ -100,37 +107,128 @@ Deno.test(
       '- [ ] Decide who they are for\n- [ ] Count how many people\n- [ ] Choose fillings',
     );
     assertEquals(task!.data.quote, 'Still need to plan');
+    // One question per capture (Task 21.2): the model's first.
     assertEquals(
       plan.follow_ups.map((f) => [f.question, f.options, f.item_id, f.capture_id, f.round]),
-      [
-        ['Who are the sandwiches for?', ['Family', 'Work', 'Friends'], ev!.id, C1, 1],
-        ['How many people?', [], ev!.id, C1, 1],
-        ['Making them or ordering?', ['Making', 'Ordering'], ev!.id, C1, 1],
-      ],
+      [['Who are the sandwiches for?', ['Family', 'Work', 'Friends'], ev!.id, C1, 1]],
     );
     assertEquals(plan.workshop, []);
     assertEquals(plan.captures, [{ id: C1, status: 'sorted' }]);
   },
 );
 
-Deno.test('questions: at most 3, at most 4 quick answers, never generic, no repeats', () => {
-  const out = cleanFollowUps([
+Deno.test('questions: at most 1, at most 3 quick answers, never generic, no repeats', () => {
+  const raw = [
     q('Anything else?'),
     q('Any more details?'),
     q('  Who is it  for? ', ['A', 'B', 'C', 'D', 'E', 'A', ' ']),
     q('who is it for?'),
     q('How many?'),
     q('Where?'),
-    q('When?'),
-  ]);
+  ];
   assertEquals(
-    out.map((f) => [f.question, f.options]),
+    cleanFollowUps(raw).map((f) => [f.question, f.options]),
+    [['Who is it for?', ['A', 'B', 'C']]],
+  );
+  assertEquals(
+    cleanFollowUps(raw, 10).map((f) => f.question),
+    ['Who is it for?', 'How many?', 'Where?'],
+  );
+});
+
+const three = [
+  q('Who are the sandwiches for?', ['Family', 'Work', 'Friends', 'Neighbours']),
+  q('How many people?'),
+  q('Making them or ordering?', ['Making', 'Ordering']),
+];
+
+Deno.test('one question per capture with at most 3 options', () => {
+  const plan = planSort(
+    [C1, C2],
+    {
+      results: [
+        result(C1, { items: [item(), planning()], follow_ups: three }),
+        result(C2, { items: [planning({ title: 'Plan the party' })], follow_ups: three }),
+      ],
+    },
+    ctx,
+  );
+  assertEquals(
+    plan.follow_ups.map((f) => [f.capture_id, f.question, f.options.length]),
     [
-      ['Who is it for?', ['A', 'B', 'C', 'D']],
-      ['How many?', []],
-      ['Where?', []],
+      [C1, 'Who are the sandwiches for?', MAX_OPTIONS],
+      [C2, 'Who are the sandwiches for?', MAX_OPTIONS],
     ],
   );
+});
+
+Deno.test('daily cap counts questions asked earlier today', () => {
+  const C3 = 'c0000000-0000-4000-8000-000000001203';
+  const results = [C1, C2, C3].map((id) =>
+    result(id, { items: [item(), planning()], follow_ups: three }),
+  );
+  // Two of today's 3 were asked by an earlier batch: one is left for this one.
+  const plan = planSort(
+    [C1, C2, C3],
+    { results },
+    { ...ctx, questions: { enabled: true, left: 1 } },
+  );
+  assertEquals(
+    plan.follow_ups.map((f) => f.capture_id),
+    [C1],
+  );
+  const none = planSort(
+    [C1, C2, C3],
+    { results },
+    { ...ctx, questions: { enabled: true, left: 0 } },
+  );
+  assertEquals(none.follow_ups, []);
+});
+
+Deno.test('questions off asks none', () => {
+  const plan = planSort(
+    [C1],
+    { results: [result(C1, { items: [item(), planning()], follow_ups: three })] },
+    { ...ctx, questions: { enabled: false, left: 3 } },
+  );
+  assertEquals(plan.follow_ups, []);
+  // The planning task is still made: only the question is left out.
+  assertEquals(plan.items.length, 2);
+});
+
+Deno.test('an item already asked about is never asked again', () => {
+  const NOTE = 'a0000000-0000-4000-8000-000000001209';
+  const instant = {
+    id: ITEM,
+    title: 'Christmas sandwiches',
+    status: 'open',
+    start_at: '2026-11-13T00:00:00.000Z',
+    end_at: null,
+    all_day: true,
+    rrule: 'FREQ=WEEKLY;BYDAY=FR',
+    updated_at: '2026-11-09T09:00:00Z',
+    deleted_at: null,
+  };
+  const plan = planSort(
+    [C1],
+    {
+      results: [
+        // The question is about the instant event, which already had one.
+        result(C1, { items: [item(), planning()], follow_ups: [q('How many people?', [], 0)] }),
+        result(`note:${NOTE}`, {
+          items: [planning({ title: 'Plan the team night out' })],
+          follow_ups: [q('Which venue?')],
+        }),
+      ],
+    },
+    {
+      ...ctx,
+      instant: new Map([[C1, instant]]),
+      notes: [{ id: NOTE, seen_len: 10, seen_hash: 'h' }],
+      askedAbout: new Set([ITEM, NOTE]),
+    },
+  );
+  assertEquals(plan.follow_ups, []);
 });
 
 Deno.test('a question about no item points at the first item that is not the planning task', () => {
@@ -286,11 +384,8 @@ Deno.test(
       ],
     );
     assertEquals(up.summary, 'Added your answer to “Christmas sandwiches”');
-    // One more round at most, one question, about the same item.
-    assertEquals(
-      plan.follow_ups.map((f) => [f.question, f.item_id, f.round]),
-      [['How many people?', ITEM, 2]],
-    );
+    // Answers never bring another round (Task 21.2).
+    assertEquals(plan.follow_ups, []);
     assertEquals(plan.workshop, []);
     assertEquals(
       plan.items.map((i) => i.title),
@@ -299,41 +394,34 @@ Deno.test(
   },
 );
 
-Deno.test(
-  'a second-round answer asks nothing more; an answer the model skipped is still kept',
-  () => {
-    const answers = new Map([
-      [
-        C2,
-        {
-          follow_up_id: 'd0000000-0000-4000-8000-000000001202',
-          question: 'How many people?',
-          round: 2,
-          item: {
-            id: ITEM,
-            title: 'Christmas sandwiches',
-            body: 'Who are the sandwiches for? The office team',
-            updated_at: '2026-11-09T09:00:00Z',
-          },
+Deno.test('answers never bring another round; an answer the model skipped is still kept', () => {
+  const answers = new Map([
+    [
+      C2,
+      {
+        follow_up_id: 'd0000000-0000-4000-8000-000000001202',
+        question: 'How many people?',
+        round: 1,
+        item: {
+          id: ITEM,
+          title: 'Christmas sandwiches',
+          body: 'Who are the sandwiches for? The office team',
+          updated_at: '2026-11-09T09:00:00Z',
         },
-      ],
-    ]);
-    const opts = { ...ctx, texts: new Map([[C2, '12']]), answers };
-    const asked = planSort(
-      [C2],
-      { results: [result(C2, { follow_ups: [q('Which day?')] })] },
-      opts,
-    );
-    assertEquals(asked.follow_ups, []);
-    assertEquals(asked.item_updates[0]!.after, {
-      body: 'Who are the sandwiches for? The office team\nHow many people? 12',
-    });
-    assertEquals(asked.captures, [{ id: C2, status: 'sorted' }]);
-    const skipped = planSort([C2], { results: [] }, opts);
-    assertEquals(skipped.workshop, []);
-    assertEquals(skipped.item_updates.length, 1);
-  },
-);
+      },
+    ],
+  ]);
+  const opts = { ...ctx, texts: new Map([[C2, '12']]), answers };
+  const asked = planSort([C2], { results: [result(C2, { follow_ups: [q('Which day?')] })] }, opts);
+  assertEquals(asked.follow_ups, []);
+  assertEquals(asked.item_updates[0]!.after, {
+    body: 'Who are the sandwiches for? The office team\nHow many people? 12',
+  });
+  assertEquals(asked.captures, [{ id: C2, status: 'sorted' }]);
+  const skipped = planSort([C2], { results: [] }, opts);
+  assertEquals(skipped.workshop, []);
+  assertEquals(skipped.item_updates.length, 1);
+});
 
 Deno.test('an answer capture carries the question and the item in its block', () => {
   const msg = buildSortMessage(

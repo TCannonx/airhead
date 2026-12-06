@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(sorting): sorting files each capture (an existing folder, or a new-folder proposal under "Ask me first" / new folders under "Just do it"), gives it an about line, when it happened and up to 5 related links from search candidates, links items found in a note back to it, reads quick facts, and asks at most one question per capture (3 options, never after an answer, within the daily cap); prompt sort-batch.v9, `apply_item_meta` and `apply_sort_batch` v8, device writes keep proposed metadata too (migration 0065, Task 21.2)
 - feat(data): folders (seeded Work, Home and smart People, Ideas, Reading list, Meetings), item links, item `folder_id` / `occurred_at` / `about` / `meta_status`, the `fact` type, Dexie v16, shared `linkId` and brain settings readers; device pushes are repaired, never refused (migration 0064, Task 21.1)
 - fix: Stage 2 final review: the evening review push opens Today; Weekly review and Planner costs open Insights on their own; person and topic pages stay core and Pages links follow the Lab; Today and Suggestions always lead to Done by Airhead; every capture has a receipt screen (`/library?capture=`); toasts pause on hover and focus, Undo keeps 8 s; Dictate says it is listening; Today waits for the day before showing sections; Suggestions goes back to Today; more Notifications search words; a test that every push url opens a real page
 - release: Stage 2 (new shell) on dev: test matrix rows, manual checklist section and BLOCKERS entry (Task 20.8)

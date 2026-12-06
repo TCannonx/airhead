@@ -88,7 +88,7 @@ const movedForward = (r: CaseView) => {
         'fewer than 2 planning steps',
       ),
       ...has(r.follow_ups.length >= 1, 'no question asked'),
-      ...has(r.follow_ups.length <= 3, 'more than 3 questions'),
+      ...has(r.follow_ups.length <= 1, 'more than 1 question'),
       ...has(!r.follow_ups.some((f) => GENERIC.test(f.question)), 'a generic question was asked'),
       ...has(r.workshop.length === 0, 'part of the note was not acted on (left to the Workshop)'),
       // A suggestion waiting for a tap is not dropped; only a failed capture is.

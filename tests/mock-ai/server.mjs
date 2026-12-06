@@ -62,6 +62,44 @@ const blankItem = {
   steps: [],
   mentions: [],
 };
+/**
+ * A capture's or note's meta (Task 21.2): empty, except
+ * - text starting "Work:" -> folder "Work", about "Q3 numbers for Anna";
+ * - text mentioning a boiler -> folder "Home" and, from this capture's own
+ *   <related for="…"> list, the first candidate whose title mentions a boiler
+ *   (else the first candidate) as related.
+ */
+export function metaFor(text, related = []) {
+  const meta = { folder: '', new_folder: '', about: '', occurred_at: '', related: [] };
+  if (/^work:/i.test(text.trim())) {
+    meta.folder = 'Work';
+    meta.about = 'Q3 numbers for Anna';
+  }
+  if (/\bboiler\b/i.test(text)) {
+    meta.folder = 'Home';
+    const pick = related.find((c) => /\bboiler\b/i.test(c.title)) ?? related[0];
+    if (pick) meta.related = [{ id: pick.id, reason: 'Same boiler', confidence: 0.8 }];
+  }
+  return meta;
+}
+
+/**
+ * The <related for="…"> blocks of a sorting request (prompt v9 grammar):
+ * "- <id> | <type> | <title>" lines, by capture id or "note:<id>".
+ */
+export function relatedBlocks(userText) {
+  const out = new Map();
+  for (const m of userText.matchAll(/<related for="([^"]+)">\n([\s\S]*?)<\/related>/g)) {
+    const list = [];
+    for (const line of m[2].split('\n')) {
+      const hit = line.match(/^- (\S+) \| ([^|]*?) \| (.*)$/);
+      if (hit) list.push({ id: hit[1], type: hit[2].trim(), title: hit[3].trim() });
+    }
+    out.set(m[1], list);
+  }
+  return out;
+}
+
 const action = (kind, quote, details, confidence = 0.92) => ({
   kind,
   quote,
@@ -89,7 +127,7 @@ function nextWeekdayAt(weekday, hour, minute = 0) {
 }
 
 /** What the model would plausibly return for one capture. */
-export function sortOne(id, text, ctx, instant = null, answer = null) {
+export function sortOne(id, text, ctx, instant = null, answer = null, related = []) {
   const t = text.trim();
   const lower = t.toLowerCase();
   const result = {
@@ -100,6 +138,7 @@ export function sortOne(id, text, ctx, instant = null, answer = null) {
     follow_ups: [],
     proposed_facts: [],
     link_summary: null,
+    meta: metaFor(t, related),
   };
 
   // Words that cannot be placed at all (Task 11.2): no items, no actions.
@@ -130,14 +169,12 @@ export function sortOne(id, text, ctx, instant = null, answer = null) {
       quote: t,
       steps: ['Pick a date', 'Choose where', 'Book it', 'Tell everyone'],
     });
-    result.follow_ups.push(
-      {
-        question: 'Where would you like to go?',
-        options: ['Pub', 'Restaurant', 'Activity'],
-        about_item: 0,
-      },
-      { question: 'Roughly how many people?', options: [], about_item: 0 },
-    );
+    // One question per capture, at most 3 quick answers (Task 21.2).
+    result.follow_ups.push({
+      question: 'Where would you like to go?',
+      options: ['Pub', 'Restaurant', 'Activity'],
+      about_item: 0,
+    });
     return result;
   }
 
@@ -185,15 +222,12 @@ export function sortOne(id, text, ctx, instant = null, answer = null) {
       quote: cap(plan[3]),
       steps: ['Decide who they are for', 'Count how many people', 'Choose fillings'],
     });
-    result.follow_ups.push(
-      {
-        question: 'Who are the sandwiches for?',
-        options: ['Family', 'Work', 'Friends'],
-        about_item: 0,
-      },
-      { question: 'How many people?', options: [], about_item: 0 },
-      { question: 'Making them or ordering?', options: ['Making', 'Ordering'], about_item: 0 },
-    );
+    // One question per capture (Task 21.2).
+    result.follow_ups.push({
+      question: 'Who are the sandwiches for?',
+      options: ['Family', 'Work', 'Friends'],
+      about_item: 0,
+    });
     return result;
   }
 
@@ -366,7 +400,7 @@ export function sortOne(id, text, ctx, instant = null, answer = null) {
  * What the model would plausibly return for one of the person's notes (Task 11.0):
  * only what the new text asks for; the note itself is never returned.
  */
-export function sortNote(id, text) {
+export function sortNote(id, text, related = []) {
   const result = {
     capture_id: `note:${id}`,
     items: [],
@@ -375,6 +409,7 @@ export function sortNote(id, text) {
     follow_ups: [],
     proposed_facts: [],
     link_summary: null,
+    meta: metaFor(text, related),
   };
   // "need to send the report to Trevor by Friday": a task due that day.
   const need = text.match(/need to (.+?) by (\w+day)\b/i);
@@ -403,6 +438,7 @@ export function sortAnswer(userText) {
   const ctxMatch = userText.match(/Context:\n(\{.*\})\n/);
   const ctx = ctxMatch ? JSON.parse(ctxMatch[1]) : {};
   const results = [];
+  const related = relatedBlocks(userText);
   const re =
     /<capture id="([^"]+)"(?: instant_event="([^"]*)")?(?: answer_to="([^"]*)" about="([^"]*)"(?: final="true")?)?>\n(?:url: [^\n]*\n)?([\s\S]*?)\n<\/capture>/g;
   for (const m of userText.matchAll(re)) {
@@ -411,10 +447,11 @@ export function sortAnswer(userText) {
     const inst = m[2]?.match(/^(.*) \| (\S+)( \(all day\))?$/);
     const instant = inst ? { title: inst[1], start: inst[2], allDay: !!inst[3] } : null;
     const answer = m[3] !== undefined ? { question: m[3], about: m[4] } : null;
-    results.push(sortOne(m[1], text, ctx, instant, answer));
+    results.push(sortOne(m[1], text, ctx, instant, answer, related.get(m[1]) ?? []));
   }
   const notes = /<note id="([^"]+)" title="[^"]*">\n([\s\S]*?)\n<\/note>/g;
-  for (const m of userText.matchAll(notes)) results.push(sortNote(m[1], m[2]));
+  for (const m of userText.matchAll(notes))
+    results.push(sortNote(m[1], m[2], related.get(`note:${m[1]}`) ?? []));
   // A digest when a note asked for something (stored as a memory fact).
   const found = results.find((r) => r.capture_id.startsWith('note:') && r.items.length);
   const digest = found ? `Noted from their notes: ${found.items[0].title}.` : null;

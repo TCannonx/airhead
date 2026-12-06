@@ -41,7 +41,7 @@ import {
 } from './ai.ts';
 import { anthropicClient } from './anthropic.ts';
 import { buildContradictionsMessage, CONTRADICTIONS_SYSTEM } from './prompts/contradictions.v1.ts';
-import { buildSortMessage, SORT_BATCH_SYSTEM } from './prompts/sort-batch.v8.ts';
+import { buildSortMessage, SORT_BATCH_SYSTEM } from './prompts/sort-batch.v9.ts';
 import { PlanResult } from './schemas/plan.ts';
 import { buildPlanMessage, PLAN_SYSTEM } from './prompts/plan.v3.ts';
 import {
@@ -126,6 +126,70 @@ Deno.test('sorting: the real request is accepted and the answer parses into acti
     }
   });
 });
+
+Deno.test(
+  'sorting with folders and candidates: the real request is accepted and meta parses',
+  async () => {
+    await withMock(async (url) => {
+      Deno.env.set('ANTHROPIC_BASE_URL', url);
+      try {
+        const BOILER = 'e0000000-0000-4000-8000-000000002101';
+        const message = buildSortMessage(
+          {
+            now: new Date().toISOString(),
+            timeZone: 'Europe/Dublin',
+            topics: [],
+            lists: [],
+            ideas: [],
+            corrections: [],
+            candidates: [],
+            folders: ['Home', 'Work', 'Work/Clients'],
+            related: new Map([
+              [
+                'c2',
+                [
+                  {
+                    id: 'e0000000-0000-4000-8000-000000002102',
+                    type: 'note',
+                    title: 'Gutters',
+                    created_at: '',
+                  },
+                  { id: BOILER, type: 'task', title: 'Boiler service', created_at: '' },
+                ],
+              ],
+            ]),
+          },
+          [
+            { id: 'c1', text: 'Work: send the Q3 numbers to Anna', url: null },
+            { id: 'c2', text: 'the boiler is making noises again', url: null },
+            { id: 'c3', text: 'buy milk', url: null },
+          ],
+        );
+        const r = await callAI(
+          { client: anthropicClient('test-key'), store },
+          request(SortResult, SORT_BATCH_SYSTEM, message),
+        );
+        assert(r.ok, `sorting call failed: ${JSON.stringify(r)}`);
+        const [work, boiler, milk] = r.data.results;
+        assertEquals([work!.meta.folder, work!.meta.about], ['Work', 'Q3 numbers for Anna']);
+        assertEquals(boiler!.meta.folder, 'Home');
+        assertEquals(
+          boiler!.meta.related.map((x) => x.id),
+          [BOILER],
+        );
+        assertEquals(milk!.meta, {
+          folder: '',
+          new_folder: '',
+          about: '',
+          occurred_at: '',
+          related: [],
+        });
+      } finally {
+        Deno.env.delete('ANTHROPIC_BASE_URL');
+      }
+    });
+  },
+);
 
 Deno.test('a schema the real API would refuse fails here too', async () => {
   await withMock(async (url) => {
@@ -281,13 +345,10 @@ Deno.test(
           ],
         );
         assertEquals(plan!.leftover, null);
+        // One question per capture (Task 21.2).
         assertEquals(
           plan!.follow_ups.map((f) => [f.question, f.about_item]),
-          [
-            ['Who are the sandwiches for?', 0],
-            ['How many people?', 0],
-            ['Making them or ordering?', 0],
-          ],
+          [['Who are the sandwiches for?', 0]],
         );
         assertEquals([vague!.items, vague!.actions, vague!.leftover], [[], [], null]);
         assertEquals(vague!.follow_ups, []);

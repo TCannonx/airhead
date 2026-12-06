@@ -104,7 +104,14 @@
         ],
         "actions": [],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c0000000-0000-4000-8000-000000000002",
@@ -132,7 +139,14 @@
         "proposed_facts": [],
         "actions": [],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c0000000-0000-4000-8000-000000000003",
@@ -165,7 +179,14 @@
         ],
         "actions": [],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c0000000-0000-4000-8000-0000000000ff",
@@ -174,7 +195,14 @@
         "proposed_facts": [],
         "actions": [],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       }
     ],
     "digest": null

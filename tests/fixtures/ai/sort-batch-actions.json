@@ -118,7 +118,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000002",
@@ -134,7 +141,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000003",
@@ -150,7 +164,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000004",
@@ -166,7 +187,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000005",
@@ -182,7 +210,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000006",
@@ -198,7 +233,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000007",
@@ -233,7 +275,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       },
       {
         "capture_id": "c1000000-0000-4000-8000-000000000008",
@@ -253,7 +302,14 @@
           }
         ],
         "leftover": null,
-        "follow_ups": []
+        "follow_ups": [],
+        "meta": {
+          "folder": "",
+          "new_folder": "",
+          "about": "",
+          "occurred_at": "",
+          "related": []
+        }
       }
     ],
     "digest": null

@@ -238,7 +238,7 @@ test('Send to Workshop on a fresh capture: it is in "To flesh out" here and on t
   }).toPass({ timeout: 60_000 });
 });
 
-test('Sort now on a placeholder note: the event, a planning task with steps, and questions (Task 12.1)', async ({
+test('Sort now on a placeholder note: the event, a planning task with steps, and one question (Tasks 12.1, 21.2)', async ({
   browser,
 }) => {
   const email = `e2e-trust-plan-${Date.now()}@example.test`;
@@ -249,7 +249,7 @@ test('Sort now on a placeholder note: the event, a planning task with steps, and
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder',
   );
   await sortNow(a);
-  await expect(a.getByText(/^Sorted 1 capture.*3 questions/)).toBeVisible({ timeout: 60_000 });
+  await expect(a.getByText(/^Sorted 1 capture.*1 question/)).toBeVisible({ timeout: 60_000 });
 
   await a.getByRole('link', { name: 'Library' }).first().click();
   const items = a.getByRole('list', { name: 'Items' });
@@ -259,7 +259,8 @@ test('Sort now on a placeholder note: the event, a planning task with steps, and
   await expect(items.getByText('Plan Christmas sandwiches', { exact: true })).toBeVisible();
 
   // The server holds the planning task (due before the first Friday, with its
-  // checklist) and three open questions about the event, from the same batch.
+  // checklist) and one open question about the event, from the same batch
+  // (at most one question per capture, Task 21.2).
   const user = userIdFor(email);
   const due = sql(
     `select (t.due_at < e.start_at)::text || ' ' || (t.body like '- [ ] %')::text
@@ -272,7 +273,7 @@ test('Sort now on a placeholder note: the event, a planning task with steps, and
        from public.follow_ups f join public.items i on i.id = f.item_id
       where f.user_id = ${lit(user)} and f.status = 'open' and i.title = 'Christmas sandwiches'`,
   );
-  expect(asked).toBe('How many people? | Making them or ordering? | Who are the sandwiches for?');
+  expect(asked).toBe('Who are the sandwiches for?');
 });
 
 test('words sorting cannot place are kept in the Workshop, next to what it could place', async ({
@@ -322,6 +323,8 @@ test('a question asked on A is answered on B; the new task and details reach A; 
     a,
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder',
   );
+  // A second capture with its own question, to dismiss later (one question per capture).
+  await capture(a, 'Need to sort out car insurance before it renews end of month');
   await sortNow(a);
   await openSuggestions(a);
   const askedA = a.getByRole('list', { name: 'Needs you' });
@@ -355,9 +358,10 @@ test('a question asked on A is answered on B; the new task and details reach A; 
     timeout: 30_000,
   });
 
-  // Dismissing another question on A counts as a correction on the server.
-  await a.getByRole('button', { name: 'Dismiss: How many people?' }).click();
-  await expect(a.getByText('Dismissed. Airhead will ask less like that.')).toBeVisible();
+  // Skipping the other capture's question on A counts as a correction on the server.
+  await openSuggestions(a);
+  await a.getByRole('button', { name: 'Skip: When exactly does it renew?' }).click();
+  await expect(a.getByText('Skipped. Airhead will ask less like that.')).toBeVisible();
   const user = userIdFor(email);
   await expect
     .poll(
@@ -438,4 +442,63 @@ test('What Airhead did: waiting before sorting, then every outcome with its word
       lines.getByText('Asked: Who are the sandwiches for?', { exact: true }),
     ).toBeVisible();
   }
+});
+
+test('a work capture is filed into Work with its about line, on both devices (Task 21.2)', async ({
+  browser,
+}) => {
+  const email = `e2e-meta-work-${Date.now()}@example.test`;
+  const a = await (await browser.newContext()).newPage();
+  await signIn(a, email);
+  const b = await (await browser.newContext()).newPage();
+  await signIn(b, email);
+  const user = userIdFor(email);
+  // The seeded folders (Work, Home and the smart ones), as the server seeds them.
+  sql(`select public.seed_folders(${lit(user)})`);
+  const work = sql(
+    `select id from public.folders where user_id = ${lit(user)} and name = 'Work' and kind = 'user'`,
+  );
+  expect(work).toMatch(/^[0-9a-f-]{36}$/);
+
+  // The stand-in files any "Work:" capture into Work with this about line.
+  const text = 'Work: send the Q3 numbers to Anna';
+  await capture(a, text);
+  await sortNow(a);
+  await expect(a.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 60_000 });
+  expect(
+    sql(
+      `select folder_id || ' | ' || about || ' | ' || meta_status from public.items
+        where user_id = ${lit(user)} and title = ${lit(text)} and deleted_at is null`,
+    ),
+  ).toBe(`${work} | Q3 numbers for Anna | proposed`);
+
+  // Device B receives the folder and the about line.
+  await expect
+    .poll(
+      async () => {
+        await b.evaluate(() => window.dispatchEvent(new Event('online')));
+        return b.evaluate(
+          async ({ name, title }) => {
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+              const r = indexedDB.open(name);
+              r.onsuccess = () => resolve(r.result);
+              r.onerror = () => reject(r.error);
+            });
+            const all = await new Promise<
+              { title: string; folder_id?: string | null; about?: string | null }[]
+            >((resolve, reject) => {
+              const r = db.transaction('items').objectStore('items').getAll();
+              r.onsuccess = () => resolve(r.result as never);
+              r.onerror = () => reject(r.error);
+            });
+            db.close();
+            const it = all.find((i) => i.title === title);
+            return it ? `${it.folder_id ?? ''} | ${it.about ?? ''}` : '';
+          },
+          { name: `airhead-${user}`, title: text },
+        );
+      },
+      { timeout: 60_000, intervals: [3_000] },
+    )
+    .toBe(`${work} | Q3 numbers for Anna`);
 });
