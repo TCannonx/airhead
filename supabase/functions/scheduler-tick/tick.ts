@@ -450,7 +450,9 @@ export async function runTick(
           send_at: nowIso,
           title: 'Evening review',
           body: `${tasks.length} open task${tasks.length === 1 ? '' : 's'} today: done, carry over or drop?`,
-          url: '/review',
+          // Today's Tasks carry the open and overdue tasks. /review is behind the weekly_review
+          // Lab (off by default), and this nudge is core (Stage 2 final review, I1).
+          url: '/today',
           dedupe_key: `evening_review:${local.date}`,
         });
       }

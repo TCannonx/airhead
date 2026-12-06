@@ -264,7 +264,7 @@ Deno.test('the evening review runs once, at 21:00 local time (time zones)', asyn
   assertEquals(m.sent[0], {
     title: 'Evening review',
     body: '2 open tasks today: done, carry over or drop?',
-    url: '/review',
+    url: '/today',
     tag: m.nudges[0]?.id,
   });
   // Ticks later that evening (or a second scheduler run) don't repeat it.
