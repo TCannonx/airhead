@@ -88,6 +88,26 @@ export function maskValue(_value: string): string {
   return '••••';
 }
 
+/** A web link anywhere in the text (the same test the device's findUrls uses). */
+export function hasLink(text: string): boolean {
+  return /https?:\/\/[^\s<>"']/i.test(text ?? '');
+}
+
+/**
+ * The secret in a capture, by the one rule the device and the server share
+ * (Task 21.3): text only, never with a photo or a link (a url, or a link in
+ * the text).
+ */
+export function captureSecret(capture: {
+  text: string | null | undefined;
+  url?: string | null;
+  photo?: boolean;
+}): { label: string; value: string } | null {
+  const text = capture.text?.trim() ?? '';
+  if (!text || capture.url || capture.photo || hasLink(text)) return null;
+  return detectSecret(text);
+}
+
 /** What may be sent to the AI for a text: the label when it holds a secret, else the text. */
 export function redactForAI(text: string): string {
   const hit = detectSecret(text);

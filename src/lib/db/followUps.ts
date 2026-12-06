@@ -1,7 +1,8 @@
 import { detectSecret } from '../brain/secretFact';
 import type { Capture, FollowUp } from '../schemas/records';
 import type { AirheadDb } from './db';
-import { baseRecord, newCapture, newItem, save, update } from './repository';
+import { newSecretFact } from './captures';
+import { baseRecord, newCapture, save, update } from './repository';
 
 /**
  * Questions Airhead asks about a note (Task 12.2). Answering never blocks: an
@@ -49,13 +50,7 @@ export async function answerFollowUp(
     },
   });
   if (secret) {
-    const fact = newItem(userId, {
-      type: 'fact',
-      title: secret.label,
-      capture_id: capture.id,
-      data: { value: secret.value, secret: true, uses: 0 },
-      meta_status: 'pending',
-    });
+    const fact = newSecretFact(userId, secret, capture.id);
     capture.payload = { ...capture.payload, fact_item_id: fact.id };
     await save(db, 'items', fact);
   }

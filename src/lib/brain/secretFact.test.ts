@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectSecret, maskValue, redactForAI } from './secretFact';
+import { captureSecret, detectSecret, hasLink, maskValue, redactForAI } from './secretFact';
 
 describe('detectSecret', () => {
   it.each([
@@ -35,5 +35,20 @@ describe('detectSecret', () => {
   it('redactForAI gives the label for a secret and the text otherwise', () => {
     expect(redactForAI('door code 4821#')).toBe('Door code');
     expect(redactForAI('buy milk')).toBe('buy milk');
+  });
+});
+
+describe('captureSecret (one rule for the device and the server)', () => {
+  it('finds a secret in text only, never with a photo or a link', () => {
+    expect(captureSecret({ text: 'door code 4821#' })).toEqual({
+      label: 'Door code',
+      value: '4821#',
+    });
+    expect(captureSecret({ text: 'door code 4821#', url: 'https://a.example' })).toBeNull();
+    expect(captureSecret({ text: 'door code 4821#', photo: true })).toBeNull();
+    expect(captureSecret({ text: 'wifi pw https://a.example/x1' })).toBeNull();
+    expect(captureSecret({ text: null })).toBeNull();
+    expect(hasLink('see http://x.example')).toBe(true);
+    expect(hasLink('Blue-Fox-77')).toBe(false);
   });
 });

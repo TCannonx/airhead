@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCapture } from './captures';
 import { openUserDb, type AirheadDb } from './db';
-import { baseRecord, newItem, save, softDelete } from './repository';
+import { baseRecord, newCapture, newItem, save, softDelete } from './repository';
 import { changeItemType, filterLibrary, sortCaptureAs, trashItems, TRASH_DAYS } from './sorting';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -29,6 +29,25 @@ describe('manual sorting', () => {
       from_value: { status: 'unsorted' },
       to_value: { type: 'task' },
     });
+  });
+
+  it('a capture holding a secret becomes a secret fact, never an item titled with it', async () => {
+    const capture = await save(db, 'captures', newCapture(USER, { text: 'wifi pw: Blue-Fox-77' }));
+    const item = await sortCaptureAs(db, USER, capture.id, 'note');
+    expect(item).toMatchObject({
+      type: 'fact',
+      title: 'Wifi pw',
+      data: { value: 'Blue-Fox-77', secret: true, uses: 0 },
+    });
+    const after = await db.captures.get(capture.id);
+    expect(after).toMatchObject({ text: 'Wifi pw', status: 'sorted' });
+    expect(after?.payload.fact_item_id).toBe(item?.id);
+    const rest = [
+      after,
+      ...(await db.corrections.toArray()),
+      ...(await db.items.where('type').notEqual('fact').toArray()),
+    ];
+    expect(JSON.stringify(rest)).not.toContain('Blue-Fox-77');
   });
 
   it('changing an item type records the correction and keeps everything else', async () => {

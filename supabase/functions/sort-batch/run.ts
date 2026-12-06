@@ -7,7 +7,7 @@ import { SortResult } from '../_shared/schemas/sort.ts';
 import { leaveYearFor } from '../_shared/leave/engine.ts';
 import { readWork } from '../_shared/leave/work.ts';
 import { readFiling, readQuestions } from '../_shared/brain/brainSettings.ts';
-import { detectSecret, redactForAI } from '../_shared/brain/secretFact.ts';
+import { captureSecret, redactForAI } from '../_shared/brain/secretFact.ts';
 import { supabaseHistoryStore } from '../_shared/history/store.ts';
 import { type ActionContext, type BookingRow, type ItemRow } from './actions.ts';
 import { type CandidateRow, pickCandidates } from './candidates.ts';
@@ -466,8 +466,13 @@ export function guardSecrets(captures: BatchCapture[]): {
       factItems.set(c.id, factId);
       return { ...c, text: c.text === null ? null : redactForAI(c.text) };
     }
-    // Same rule as the device: text only, never a link.
-    const hit = c.text && !c.url && !/https?:\/\//i.test(c.text) ? detectSecret(c.text) : null;
+    // The device's rule (captureSecret): text only, never with a photo or a link.
+    const files = (c.payload as { files?: unknown } | null)?.files;
+    const hit = captureSecret({
+      text: c.text,
+      url: c.url,
+      photo: Array.isArray(files) && files.length > 0,
+    });
     if (!hit) return c;
     secrets.set(c.id, hit);
     return { ...c, text: hit.label };

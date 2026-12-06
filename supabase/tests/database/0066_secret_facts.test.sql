@@ -162,6 +162,11 @@ insert into public.page_items (user_id, page_id, item_id) values
   ('00000000-0000-0000-0000-00000000000a', '9a000000-0000-4000-8000-000000000662',
    'f5000000-0000-4000-8000-00000000066b');
 
+-- A legacy capture (saved before ingest-capture guarded secrets), unsorted for 31 days.
+insert into public.captures (id, user_id, text, status, source, captured_at) values
+  ('c5000000-0000-4000-8000-000000000669', '00000000-0000-0000-0000-00000000000a',
+   'wifi pw: L3GACY-5150', 'unsorted', 'shortcut', now() - interval '31 days');
+
 create temporary table canary (fn text primary key, out text) on commit drop;
 insert into canary
 select 'morning_digest',
@@ -209,6 +214,13 @@ select ok(position('9a000000-0000-4000-8000-000000000662' in (select out from ca
 select is(
   (select data ->> 'value' from public.items where id = 'f5000000-0000-4000-8000-00000000066a'),
   'S3CR3T-4821', 'the secret value is stored (in data.value), so the canary had something to find');
+-- Documented, not a pass: SQL cannot detect a secret in a capture's own words,
+-- so tidy_candidates still lists the legacy capture as written. It is guarded
+-- downstream: weekly-review redacts every capture candidate (Deno test "a stale
+-- capture holding a secret reaches the review by its label only"), and new
+-- Shortcut captures never hold the value (ingest-capture guard).
+select ok(position('L3GACY-5150' in (select out from canary where fn = 'tidy_candidates')) > 0,
+  'tidy_candidates lists a legacy secret capture as written (redacted downstream by weekly-review)');
 
 select * from finish();
 rollback;

@@ -218,3 +218,27 @@ Deno.test(
     assertEquals(validProposals({ ...fixture.review, proposals } as never, null), []);
   },
 );
+
+Deno.test(
+  'a stale capture holding a secret reaches the review by its label only (Task 21.3)',
+  async () => {
+    const { d, calls, saved } = deps(fixture.review);
+    const secret: Candidate = {
+      ...c('c-secret', 'ask', null, 'capture'),
+      title: 'wifi pw: Blue-Fox-77',
+      reason: 'stale_unsorted',
+    };
+    const autoSecret: Candidate = {
+      ...c('c-secret-auto', 'auto', null, 'capture'),
+      title: 'door code 4821#',
+    };
+    d.store.candidates = () => Promise.resolve([...CANDIDATES, secret, autoSecret]);
+    await runWeeklyReview(USER, '2026-07-13', d, { notify: false });
+    const requests = JSON.stringify(calls);
+    assertEquals(requests.includes('Blue-Fox-77'), false);
+    assertStringIncludes(requests, 'Wifi pw');
+    // Nor is it stored in the review (its tidy list or what went to the Trash).
+    assertEquals(JSON.stringify(saved).includes('Blue-Fox-77'), false);
+    assertEquals(JSON.stringify(saved).includes('4821'), false);
+  },
+);

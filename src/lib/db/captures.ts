@@ -1,4 +1,4 @@
-import { detectSecret } from '../brain/secretFact';
+import { captureSecret } from '../brain/secretFact';
 import { queueFile } from '../files/upload';
 import { parseLeave } from '../leave/parse';
 import { analyseCapture, DEFAULT_TIME_ZONE } from '../rules';
@@ -72,8 +72,7 @@ export async function createCapture(
 ): Promise<CaptureResult> {
   const text = input.text?.trim() || null;
   // A secret fact (Task 21.3): text only, never with a photo or a link.
-  const secret =
-    text && !input.url && !input.photo && !findUrls(text).length ? detectSecret(text) : null;
+  const secret = captureSecret({ text, url: input.url, photo: !!input.photo });
   if (secret) return saveSecretFact(db, userId, secret);
   // "AL 14–18 July": a leave booking to propose, not an event (Task 4.6).
   const leave =
@@ -191,17 +190,32 @@ async function saveSecretFact(
   secret: { label: string; value: string },
 ): Promise<CaptureResult> {
   const capture = newCapture(userId, { text: secret.label, kind: 'text' });
-  const fact = newItem(userId, {
+  const fact = newSecretFact(userId, secret, capture.id);
+  capture.payload = { ...capture.payload, fact_item_id: fact.id };
+  // One local transaction: never a capture pointing at a fact that was not saved.
+  return db.transaction('rw', db.captures, db.items, db.outbox, async () => {
+    const saved = await save(db, 'captures', capture);
+    const item = await save(db, 'items', fact);
+    return { capture: saved, event: null, ruleItem: null, fact: item };
+  });
+}
+
+/**
+ * A secret quick fact item (Task 21.3): title = label, the value only in
+ * data.value, pending metadata. Used for captures, answers and "Sort as".
+ */
+export function newSecretFact(
+  userId: string,
+  secret: { label: string; value: string },
+  captureId: string | null,
+): Item {
+  return newItem(userId, {
     type: 'fact',
     title: secret.label,
-    capture_id: capture.id,
+    capture_id: captureId,
     data: { value: secret.value, secret: true, uses: 0 },
     meta_status: 'pending',
   });
-  capture.payload = { ...capture.payload, fact_item_id: fact.id };
-  const saved = await save(db, 'captures', capture);
-  const item = await save(db, 'items', fact);
-  return { capture: saved, event: null, ruleItem: null, fact: item };
 }
 
 export const WORKSHOP_CHIP = 'Sent to Workshop';

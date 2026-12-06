@@ -13,6 +13,7 @@ async function d(fail = false) {
     lookup: (h) => Promise.resolve(h === hash ? { user_id: USER_A, allowed: true } : null),
     insert: (row) =>
       fail ? Promise.reject(new Error('db: secret')) : (rows.push(row), Promise.resolve()),
+    insertFact: () => Promise.resolve(),
     upload: () => Promise.resolve(),
   };
   return { rows, deps };

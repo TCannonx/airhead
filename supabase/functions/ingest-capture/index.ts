@@ -20,6 +20,10 @@ Deno.serve((req) =>
       const { error } = await db.from('captures').insert(row);
       if (error) throw new Error(error.message);
     },
+    async insertFact(row) {
+      const { error } = await db.from('items').insert(row);
+      if (error) throw new Error(error.message);
+    },
     async upload(path, bytes, mime) {
       const { error } = await db.storage
         .from('captures')

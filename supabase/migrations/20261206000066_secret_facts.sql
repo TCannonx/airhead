@@ -25,6 +25,10 @@
 -- The other digests the canary covers (morning_digest, weekly_digest,
 -- plan_digest, day_digest_source, tidy_candidates, pages_to_summarise) read
 -- only titles, counts or other item types, so they are unchanged.
+-- tidy_candidates also lists a capture unsorted for 30 days by its first 120
+-- characters. SQL cannot run detectSecret, so a legacy capture row (written
+-- before ingest-capture guarded secrets) is redacted downstream: weekly-review
+-- sends and stores every capture candidate through redactForAI.
 
 create or replace function public.items_secret_fact_guard()
 returns trigger
@@ -49,7 +53,7 @@ begin
       delete from public.chunks c where c.item_id = new.id;
     exception when others then
       -- Never refuse the write; embed-items rewrites the chunks by label anyway.
-      null;
+      raise warning 'items_secret_fact_guard: chunk delete failed for %', new.id;
     end;
   end if;
   return new;
@@ -359,7 +363,8 @@ begin
     -- A secret the server guard found (Task 21.3): once its fact item was
     -- inserted above, the capture keeps only the label and points at the fact,
     -- so the value lives in the fact's data.value alone.
-    v_fact := case when coalesce(v_cap ->> 'fact_item_id', '') ~* '^[0-9a-f-]{36}$'
+    v_fact := case when coalesce(v_cap ->> 'fact_item_id', '')
+                          ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                    then (v_cap ->> 'fact_item_id')::uuid end;
     if v_fact is not null and not (v_fact = any (v_inserted)) then
       v_fact := null;
