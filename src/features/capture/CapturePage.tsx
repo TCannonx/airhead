@@ -4,6 +4,7 @@ import { Page } from '../../app/Page';
 import { useAuth } from '../../lib/auth/context';
 import { dictationSupported, startDictation } from '../../lib/capture/dictation';
 import { createCapture, isUrl, type CaptureInput } from '../../lib/db/captures';
+import { captureViewPath } from '../../lib/db/captureView';
 import { useDb } from '../../lib/db/context';
 import { eventLabel, undoInstantEvent } from '../../lib/db/events';
 import { createNote } from '../../lib/db/notes';
@@ -164,14 +165,8 @@ export default function CapturePage() {
   }
 
   async function viewSaved(captureId: string) {
-    // Resolved at click time: the first live item sorted from this capture.
-    const item = await db.items
-      .where('capture_id')
-      .equals(captureId)
-      .filter((i) => !i.deleted_at)
-      .first();
-    // Not sorted yet: Library shows it under Unfiled, at the top.
-    void navigate(item ? `/library/item/${item.id}` : '/library');
+    // Resolved at click time: what the capture became, else its receipt panel in Library.
+    void navigate(await captureViewPath(db, captureId));
   }
 
   return (

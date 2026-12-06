@@ -87,14 +87,18 @@ describe('Capture tab', () => {
     );
   });
 
-  it('View opens Library, with Unfiled at the top, when not sorted yet', async () => {
+  it('View opens the capture panel in Library when it made no item yet (final review I5)', async () => {
     const view = renderCapture();
     await userEvent.type(await screen.findByLabelText('Capture'), 'call the bank');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await userEvent.click(
       within(await screen.findByRole('status')).getByRole('button', { name: 'View' }),
     );
+    const [c] = await db().captures.toArray();
     await waitFor(() => expect(view.router.state.location.pathname).toBe('/library'));
+    expect(view.router.state.location.search).toBe(`?capture=${c?.id}`);
+    const panel = await screen.findByRole('region', { name: 'Capture' });
+    expect(within(panel).getByText('call the bank')).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Unfiled' })).toBeVisible();
   });
 
