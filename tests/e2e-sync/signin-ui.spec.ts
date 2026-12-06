@@ -48,6 +48,10 @@ for (const [name, viewport, colorScheme] of [
       await signIn(page, `e2e-ui-${name.replace(' ', '-')}-${Date.now()}@example.test`);
       await page.goto('/settings');
       await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+      expect(await sideways(page)).toBe(false);
+      await axe(page, 'main');
+      await page.goto('/settings/account');
+      await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
       expect(await sideways(page)).toBe(false);
       await axe(page, 'main');

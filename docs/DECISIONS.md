@@ -1875,3 +1875,12 @@ The whole-stage review found seven Important issues (I1 to I7); one PR fixes the
 - **Links.** Workshop's back link and its Not found page now point at Library (the Workshop is reached from To flesh out); search results for a capture open `/library`. `fixLink` still falls back to `/suggestions` for an action with no target, because that is where actions are listed.
 - **Sync specs** use `openLibrary` (pushState, no reload, next to `openSuggestions`) for everything that moved. Not run locally; CI runs them.
 - **Flagged:** the Suggestions badge (`useSuggestionCount`) still counts unsorted or failed captures, which now live in Library. Not changed here.
+
+## 2026-12-06 · Task 20.7 Settings in three groups
+
+- **Pages.** `/settings` is the overview (search, Account row, status row, three groups). Sub-pages: `/settings/account` (Account, Security, Devices), `/ai` (Monthly AI budget, Memory), `/capture`, `/notifications` (Notifications, Today), `/calendars` (Linked calendars, Sharing, Prep reminders), `/work` (Leave link, today's location, Work), `/data` (Sync, Your data, About) and `/labs`. Every panel component is unchanged and only re-homed.
+- **Row values** come from `SettingsSummaryInput` (settings row, linked calendars, sync status, devices, capture tokens, this month's AI spend), gathered by `useSettingsSummary`. A value that needs the server falls back to a plain line when there is none (for example `Bookmarklet`, `This device only`). Notifications reads `On` when any device receives them.
+- **AI budget.** The cap input and a usage bar moved to `AiBudget` on Airhead and AI. Insights keeps the charts, the table and the prices, shows the limit if one is set, and points to Settings for changing it. The limit message from `_shared/ai.ts` now says `Raise it in Settings › Airhead and AI.`
+- **Pointers.** The fact card's Change, the Check-up's "open memory" fix and a work-setting proposal's Change open `/settings/ai`, `/settings/ai` and `/settings/work`; a prep-rule proposal opens `/settings/calendars`.
+- **Not changed:** the sort-batch reasons that say `(Settings → Work)` (in `supabase/functions/sort-batch/actions.ts`, asserted by Deno and e2e tests); the page is now called Work and leave. Flagged for a later copy pass.
+- **Sync specs** (`tests/e2e-sync`) were edited for the new paths and are not run locally; CI runs them.

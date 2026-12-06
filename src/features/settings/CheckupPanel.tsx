@@ -84,7 +84,7 @@ export default function CheckupPanel({ auto = false }: { auto?: boolean }) {
 
   async function onFix(f: Finding) {
     if (!f.fix) return;
-    if (f.fix.action === 'open_memory') return void navigate('/settings');
+    if (f.fix.action === 'open_memory') return void navigate('/settings/ai');
     if (f.fix.action === 'sync_now') await sync.syncNow();
     else await applyFix(db, f.fix);
     setFindings((all) => all?.filter((x) => x.id !== f.id) ?? null);

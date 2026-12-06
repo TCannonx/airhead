@@ -7,6 +7,7 @@ import {
   type StatusLevel,
   type SystemStatus,
 } from '../../lib/status/systemStatus';
+import { agoText } from '../sync/labels';
 import { useOnline } from '../../lib/useOnline';
 import { GroupedList } from '../../ui/GroupedList';
 import { ListRow } from '../../ui/ListRow';
@@ -16,15 +17,6 @@ const DOT: Record<StatusLevel, string> = {
   warning: 'bg-warning',
   error: 'bg-danger',
 };
-
-function ago(iso: string, now: number): string {
-  const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
-  return `${Math.round(h / 24)} d ago`;
-}
 
 /** The device's own date (job rows use the person's local date, not UTC). */
 function localDate(ms: number): string {
@@ -52,7 +44,9 @@ export default function SystemStatusRow() {
   if (!online || !loaded?.status) return null;
   const { status, at: now } = loaded;
   const { level, failing, note } = classifyStatus(status, localDate(now), new Date(now));
-  const sorted = status.last_sorted_at ? `Last sorted ${ago(status.last_sorted_at, now)}` : null;
+  const sorted = status.last_sorted_at
+    ? `Last sorted ${agoText(status.last_sorted_at, now)}`
+    : null;
 
   const title =
     level === 'ok'
@@ -71,7 +65,7 @@ export default function SystemStatusRow() {
   const subtitle = [jobsLine, note, sorted].filter(Boolean).join('. ') || null;
 
   return (
-    <GroupedList label="System status">
+    <GroupedList label="System status" className="mb-8">
       <ListRow
         title={
           <span className="flex items-center gap-2 font-medium">

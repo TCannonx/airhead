@@ -16,7 +16,7 @@ test('app lock: turn on, reload, unlock with the platform authenticator', async 
     },
   });
 
-  await page.goto('/settings');
+  await page.goto('/settings/account');
   const toggle = page.getByRole('switch', { name: /app lock/i });
   await expect(toggle).toBeEnabled();
   await toggle.click();
@@ -25,5 +25,5 @@ test('app lock: turn on, reload, unlock with the platform authenticator', async 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Airhead is locked' })).toBeVisible();
   await page.getByRole('button', { name: /unlock/i }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
 });

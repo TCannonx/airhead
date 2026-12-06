@@ -118,8 +118,9 @@ test('the haircut note: a repeating reminder, and a cash reminder before every b
     done.getByText('Prep reminder: “Bring €20 cash” before “barber” or “haircut” events'),
   ).toBeVisible({ timeout: 60_000 });
 
-  // The rule is listed in Settings.
+  // The rule is listed in Settings › Calendars.
   await a.getByRole('link', { name: 'Settings' }).first().click();
+  await a.getByRole('link', { name: /^Calendars/ }).click();
   const rules = a.getByRole('list', { name: 'Prep reminders' });
   await expect(rules.getByText('Bring €20 cash')).toBeVisible({ timeout: 30_000 });
 

@@ -28,3 +28,13 @@ export function lastSyncedText(
     ? `Today at ${format(at, 'HH:mm')}`
     : format(at, "EEE d MMM 'at' HH:mm");
 }
+
+/** "just now", "2 min ago", "3 h ago", "2 d ago". */
+export function agoText(iso: string, now: number): string {
+  const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.round(h / 24)} d ago`;
+}

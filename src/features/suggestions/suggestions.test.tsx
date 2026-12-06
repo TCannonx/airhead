@@ -234,7 +234,7 @@ describe('Suggestions (Task 20.4)', () => {
     expect(await within(list).findByText('Not sure enough to do this by itself')).toBeVisible();
     expect(
       await within(list).findByRole('link', { name: 'Change: Entitlement set to 23 days' }),
-    ).toHaveAttribute('href', '/settings');
+    ).toHaveAttribute('href', '/settings/work');
     await user.click(
       await within(list).findByRole('button', { name: 'Accept: Entitlement set to 23 days' }),
     );
@@ -244,7 +244,7 @@ describe('Suggestions (Task 20.4)', () => {
     expect(await screen.findByText('Nothing needs you')).toBeVisible();
   });
 
-  it('a fact waits for one tap; Change opens Settings until Settings › Airhead and AI exists', async () => {
+  it('a fact waits for one tap; Change opens Settings › Airhead and AI', async () => {
     const d = db();
     const f = await save(d, 'memory_facts', {
       ...baseRecord(U),
@@ -260,7 +260,7 @@ describe('Suggestions (Task 20.4)', () => {
     const title = 'Remember: Anna is my sister';
     expect(await screen.findByRole('link', { name: `Change: ${title}` })).toHaveAttribute(
       'href',
-      '/settings',
+      '/settings/ai',
     );
     await user.click(screen.getByRole('button', { name: `Accept: ${title}` }));
     await waitFor(async () => expect((await db().memory_facts.get(f.id))?.status).toBe('active'));

@@ -64,7 +64,7 @@ describe('SyncIndicator', () => {
 
 describe('Settings → Sync', () => {
   it('shows the last successful sync and a Sync now button', async () => {
-    const { default: SettingsPage } = await import('../settings/SettingsPage');
+    const { default: DataPage } = await import('../settings/pages/DataPage');
     const { MemoryRouter } = await import('react-router');
     const { AuthProvider } = await import('../../lib/auth/AuthProvider');
     const { LOCAL_USER_ID, localServices } = await import('../../lib/auth/localAuth');
@@ -77,7 +77,7 @@ describe('Settings → Sync', () => {
           <AppLockProvider>
             <SyncContext value={{ status: s({ lastSyncedAt: new Date().toISOString() }), syncNow }}>
               <MemoryRouter>
-                <SettingsPage />
+                <DataPage />
               </MemoryRouter>
             </SyncContext>
           </AppLockProvider>

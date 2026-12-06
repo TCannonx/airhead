@@ -1,10 +1,10 @@
 import { TZDate } from '@date-fns/tz';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../../lib/auth/context';
 import { euro, summariseUsage, type PriceRow, type UsageRow } from '../../lib/ai/usage';
 import { useDb } from '../../lib/db/context';
-import { updateSettingsData } from '../../lib/db/settings';
 import { DEFAULT_TIME_ZONE } from '../../lib/rules';
 import DailyBars from './DailyBars';
 import { Button } from '../../ui/Button';
@@ -114,7 +114,6 @@ export default function AiUsage() {
   const [rows, setRows] = useState<UsageRow[] | null>(null);
   const [prices, setPrices] = useState<PriceRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [capDraft, setCapDraft] = useState<string | null>(null);
   const settings = useLiveQuery(() => db.settings.get(user?.id ?? ''), [db, user?.id]);
   const timeZone = (settings?.data.time_zone as string | undefined) ?? DEFAULT_TIME_ZONE;
   const cap = settings?.data.ai_monthly_cap_eur;
@@ -148,7 +147,6 @@ export default function AiUsage() {
   if (!rows) return <p className="text-footnote text-fg-muted">Loading…</p>;
 
   const s = summariseUsage(rows, new Date(), timeZone);
-  const capValue = capDraft ?? (typeof cap === 'number' ? String(cap) : '');
 
   return (
     <div className="space-y-6">
@@ -198,35 +196,13 @@ export default function AiUsage() {
         </tbody>
       </table>
 
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const value = Number(capValue);
-          void updateSettingsData(db, user?.id ?? '', {
-            ai_monthly_cap_eur: Number.isFinite(value) && value > 0 ? value : null,
-          });
-          setCapDraft(null);
-        }}
-      >
-        <label className="flex flex-col gap-1 text-caption text-fg-muted">
-          Monthly limit (€)
-          <input
-            inputMode="decimal"
-            className={cell}
-            value={capValue}
-            placeholder="none"
-            onChange={(e) => setCapDraft(e.target.value)}
-          />
-        </label>
-        <Button size="sm" type="submit">
-          Save limit
-        </Button>
-        <p className="w-full text-caption text-fg-muted">
-          At the limit, background sorting pauses (captures still save); on-demand AI says so. Empty
-          or 0 = no limit.
-        </p>
-      </form>
+      <p className="text-caption text-fg-muted">
+        Set or change the monthly limit in{' '}
+        <Link to="/settings/ai" className="underline">
+          Settings › Airhead and AI
+        </Link>
+        .
+      </p>
 
       <div>
         <h3 className="mb-1 text-footnote font-medium text-fg-muted">

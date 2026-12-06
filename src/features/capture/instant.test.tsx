@@ -116,5 +116,9 @@ describe('instant events on the Capture tab', () => {
       const [event] = await db().items.where('type').equals('event').toArray();
       expect(event?.status).toBe('dropped');
     });
+    // The card reports back after the write; wait for it so no update lands after teardown.
+    expect(
+      await screen.findByText(/^Dismissed\. Airhead will learn from that\./),
+    ).toBeInTheDocument();
   });
 });

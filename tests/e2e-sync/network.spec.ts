@@ -76,6 +76,7 @@ test('Sync now in Settings kicks a stuck sync straight away', async ({ browser }
   // The connection is fine again; the user taps Sync now well before any time limit.
   release = true;
   await a.getByRole('link', { name: 'Settings' }).first().click();
+  await a.getByRole('link', { name: /^Export, backup, sync/ }).click();
   await a.getByRole('button', { name: 'Sync now' }).click();
   await openLibrary(b);
   await expect(

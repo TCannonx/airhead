@@ -29,7 +29,7 @@ describe('Settings → Export', () => {
         <DataProvider userId={LOCAL_USER_ID}>
           <AppLockProvider>
             <RouterProvider
-              router={createMemoryRouter(routes, { initialEntries: ['/settings'] })}
+              router={createMemoryRouter(routes, { initialEntries: ['/settings/data'] })}
             />
           </AppLockProvider>
         </DataProvider>
