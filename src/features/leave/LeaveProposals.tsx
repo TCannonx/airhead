@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
-import { leaveRangeText, saveLeave } from '../../lib/db/leave';
-import { update } from '../../lib/db/repository';
+import { bookLeaveProposal, dismissLeaveProposal, leaveRangeText } from '../../lib/db/leave';
 import { countLeaveDays } from '../../lib/leave/engine';
 import type { LeaveProposal } from '../../lib/leave/parse';
+import { isLeaveProposal } from '../../lib/suggestions/build';
 import { leaveTypeOf } from '../../lib/work/settings';
 import { useWork } from './useWork';
 import { Button } from '../../ui/Button';
@@ -16,18 +16,7 @@ export default function LeaveProposals() {
   const { user } = useAuth();
   const data = useWork();
   const captures = useLiveQuery(
-    () =>
-      db.captures
-        .where('status')
-        .equals('sorted')
-        .filter(
-          (c) =>
-            !c.deleted_at &&
-            !!c.payload.leave_proposal &&
-            !c.payload.leave_booking_id &&
-            !c.payload.leave_dismissed,
-        )
-        .toArray(),
+    () => db.captures.where('status').equals('sorted').filter(isLeaveProposal).toArray(),
     [db],
   );
   if (!data || !captures?.length) return null;
@@ -50,30 +39,11 @@ export default function LeaveProposals() {
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={() =>
-                    void saveLeave(
-                      db,
-                      user?.id ?? '',
-                      { ...p, status: 'planned', share_us: false, capture_id: c.id },
-                      data.work,
-                    ).then((b) =>
-                      update(db, 'captures', c.id, {
-                        payload: { ...c.payload, leave_booking_id: b.id },
-                      }),
-                    )
-                  }
+                  onClick={() => void bookLeaveProposal(db, user?.id ?? '', c, data.work)}
                 >
                   Book as planned
                 </Button>
-                <Button
-                  size="sm"
-                  variant="plain"
-                  onClick={() =>
-                    void update(db, 'captures', c.id, {
-                      payload: { ...c.payload, leave_dismissed: true },
-                    })
-                  }
-                >
+                <Button size="sm" variant="plain" onClick={() => void dismissLeaveProposal(db, c)}>
                   Dismiss
                 </Button>
               </div>

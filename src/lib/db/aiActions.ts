@@ -195,6 +195,13 @@ export async function dismissAction(db: AirheadDb, userId: string, a: AiAction) 
   await recordCorrection(db, userId, a, 'dismissed');
 }
 
+/** The item ids a "Which one?" proposal offers. */
+export const choicesOf = (a: AiAction): string[] =>
+  Array.isArray(a.payload.choices) ? (a.payload.choices as string[]) : [];
+
+/** Whether a proposal can be applied with one tap (else it needs fixing by hand). */
+export const canApply = (a: AiAction) => !!a.after || choicesOf(a).length > 0;
+
 /** Where to fix or check an action by hand. */
 export function fixLink(a: AiAction): string {
   if (a.kind === 'update_work_setting' || a.kind === 'add_prep_rule') return '/settings';

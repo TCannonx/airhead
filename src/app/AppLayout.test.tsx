@@ -50,14 +50,14 @@ describe('AppLayout', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('tablet sidebar has the four tabs, Calendar and Settings', () => {
+  it('tablet sidebar has the four tabs, Suggestions, Calendar and Settings', () => {
     renderAt(1024);
     const sidebar = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(
       within(sidebar)
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Capture', 'Today', 'Calendar', 'Library', 'Ask', 'Settings']);
+    ).toEqual(['Capture', 'Today', 'Suggestions', 'Calendar', 'Library', 'Ask', 'Settings']);
     expect(screen.queryByRole('navigation', { name: 'Tabs' })).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Side panel' })).not.toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
@@ -113,6 +113,14 @@ describe('AppLayout', () => {
     },
   );
 
+  it.each(['/library/lists', '/library/trash', '/suggestions'])(
+    'no settings gear on the phone off the three main pages (%s)',
+    (path) => {
+      renderAt(390, path);
+      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
+    },
+  );
+
   it('Today reaches Calendar on the phone until Events links to it', () => {
     renderAt(390, '/today');
     expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute('href', '/calendar');
@@ -128,9 +136,20 @@ describe('AppLayout', () => {
     );
     renderAt(390);
     const tabs = screen.getByRole('navigation', { name: 'Tabs' });
-    const today = within(tabs).getByRole('link', { name: 'Today' });
-    expect(await within(today).findByTestId('badge')).toHaveTextContent('2');
+    // The count is in the link's accessible name, since the badge itself is hidden.
+    const today = await within(tabs).findByRole('link', { name: 'Today, 2 waiting' });
+    expect(within(today).getByTestId('badge')).toHaveTextContent('2');
     expect(within(tabs).getByRole('link', { name: 'Library' })).not.toHaveTextContent('2');
+  });
+
+  it('sidebar Suggestions carries the badge and links to /suggestions', async () => {
+    const d2 = openUserDb(LOCAL_USER_ID);
+    await save(d2, 'captures', newCapture(LOCAL_USER_ID, { text: 'ring the plumber' }));
+    renderAt(1024);
+    const sidebar = screen.getByRole('navigation', { name: 'Sidebar' });
+    const link = await within(sidebar).findByRole('link', { name: 'Suggestions, 1 waiting' });
+    expect(link).toHaveAttribute('href', '/suggestions');
+    expect(within(sidebar).getByRole('link', { name: 'Today' })).not.toHaveTextContent('1');
   });
 
   it('/inbox redirects to /suggestions', async () => {

@@ -2,6 +2,7 @@
 
 One line per merged PR, newest first.
 
+- feat(suggestions): one list of what needs you (questions, suggested, approve) with Accept / Change / Dismiss, a filter, and Done by Airhead this week with Undo; sidebar Suggestions entry, Today badge read aloud (Task 20.4)
 - feat(capture): Capture is only capture: one box, Handwrite, Dictate, Photo, Paste link and Save, a 4 s "Saved. Airhead will file it" toast with View; the receipt moves to the item page (Task 20.3)
 - feat(shell): four tabs (Capture, Today, Library, Ask), Settings gear in the header, Today badge counts suggestions and unfiled captures, `/inbox` redirects to `/suggestions` (Task 20.2)
 - feat(labs): six Labs toggles (off by default) gate Insights, Pages, the weekly review page, Scout, Memory check-up and Planner costs, and pause the Scout and weekly review jobs (Task 20.1)

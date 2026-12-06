@@ -5,18 +5,7 @@ import { disableRuleForCapture } from './memory';
 
 export const TRASH_DAYS = 30;
 
-export const TYPE_LABELS: Record<ItemType, string> = {
-  task: 'Task',
-  event: 'Event',
-  reading: 'Reading',
-  idea: 'Idea',
-  meeting: 'Meeting',
-  note: 'Note',
-  list_entry: 'List entry',
-};
-
-/** Types offered when sorting by hand (list entries come with lists in Phase 3). */
-export const SORTABLE_TYPES: ItemType[] = ['task', 'event', 'reading', 'idea', 'meeting', 'note'];
+export { INBOX_WAITING, isInboxSuggestion, SORTABLE_TYPES, TYPE_LABELS } from '../sorting/labels';
 
 const capitalise = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -135,13 +124,18 @@ export async function resolveSuggestion(
   if (!item) return;
   // One write: never a re-typed item that still reads as unsure.
   await changeItemType(db, userId, itemId, type, { status: 'open' });
-  if (!item.capture_id) return;
+  await settleCapture(db, item.capture_id);
+}
+
+/** A capture in review counts as sorted once none of its items is unsure any more. */
+async function settleCapture(db: AirheadDb, captureId: string | null): Promise<void> {
+  if (!captureId) return;
   const stillUnsure = await db.items
     .where('capture_id')
-    .equals(item.capture_id)
+    .equals(captureId)
     .filter((i) => i.status === 'suggested' && !i.deleted_at)
     .count();
-  const capture = await db.captures.get(item.capture_id);
+  const capture = await db.captures.get(captureId);
   if (stillUnsure === 0 && capture?.status === 'needs_review') {
     await update(db, 'captures', capture.id, {
       status: 'sorted',
@@ -150,9 +144,23 @@ export async function resolveSuggestion(
   }
 }
 
-/** Unsure items waiting for a tap in the Inbox (date suggestions live on Today). */
-export const isInboxSuggestion = (i: Item) =>
-  i.status === 'suggested' && !i.deleted_at && i.type !== 'event';
-
-/** Captures still waiting for sorting (needs_review ones show as suggestions instead). */
-export const INBOX_WAITING = new Set(['unsorted', 'failed']);
+/**
+ * Dismisses an unsure item (Task 20.4): it is dropped, recorded as a
+ * correction so sorting learns, and its capture is settled like a kept one.
+ */
+export async function dropSuggestion(db: AirheadDb, userId: string, itemId: string): Promise<void> {
+  const item = await db.items.get(itemId);
+  if (!item || item.status !== 'suggested') return;
+  await update(db, 'items', itemId, { status: 'dropped' });
+  await recordCorrection(
+    db,
+    userId,
+    item.capture_id,
+    { type: item.type },
+    {
+      dismissed: true,
+      reason: 'not wanted',
+    },
+  );
+  await settleCapture(db, item.capture_id);
+}

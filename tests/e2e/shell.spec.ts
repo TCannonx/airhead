@@ -61,12 +61,21 @@ test.describe('desktop (1440 x 900)', () => {
     await expect(sidebar.getByRole('link')).toHaveText([
       'Capture',
       'Today',
+      'Suggestions',
       'Calendar',
       'Library',
       'Ask',
       'Settings',
     ]);
-    for (const name of ['Today', 'Calendar', 'Library', 'Ask', 'Settings', 'Capture']) {
+    for (const name of [
+      'Today',
+      'Suggestions',
+      'Calendar',
+      'Library',
+      'Ask',
+      'Settings',
+      'Capture',
+    ]) {
       await sidebar.getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
       await expect(sidebar.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');

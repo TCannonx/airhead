@@ -11,6 +11,7 @@ import { openUserDb } from '../../lib/db/db';
 import { undoAction } from '../../lib/db/aiActions';
 import { baseRecord, newCapture, newItem, save } from '../../lib/db/repository';
 import { aiActionSchema, followUpSchema, type FollowUp } from '../../lib/schemas/records';
+import { fromCapture } from '../../lib/suggestions/build';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
 const U = LOCAL_USER_ID;
@@ -64,21 +65,19 @@ beforeEach(async () => {
   await db().delete();
 });
 
-describe('Questions for you (Task 12.2)', () => {
+describe('Questions (Tasks 12.2, 20.4)', () => {
   it('shows the question, the note it came from and quick answers; a quick answer becomes a linked capture', async () => {
     const { ev, f } = await seed();
     const user = userEvent.setup();
     renderAt('/suggestions');
-    const list = await screen.findByRole('list', { name: 'Questions for you' });
+    const list = await screen.findByRole('list', { name: 'Needs you' });
     expect(within(list).getByText('Who are the sandwiches for?')).toBeVisible();
-    expect(within(list).getByText(`From “${NOTE}”`)).toBeVisible();
-    await user.click(within(list).getByRole('button', { name: 'Work' }));
+    expect(within(list).getByText(fromCapture(NOTE) ?? '')).toBeVisible();
+    await user.click(await within(list).findByRole('button', { name: 'Work' }));
     expect(
       await screen.findByText('Thanks. Airhead will use that the next time it sorts.'),
     ).toBeVisible();
-    await waitFor(() =>
-      expect(screen.queryByRole('list', { name: 'Questions for you' })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull());
 
     const d = db();
     const row = await d.follow_ups.get(f.id);
@@ -112,14 +111,14 @@ describe('Questions for you (Task 12.2)', () => {
     d.close();
   });
 
-  it('Dismiss closes the question and records a correction', async () => {
+  it('Skip closes the question and records a correction', async () => {
     const { cap, f } = await seed();
     const user = userEvent.setup();
     renderAt('/suggestions');
     await user.click(
-      await screen.findByRole('button', { name: 'Dismiss: Who are the sandwiches for?' }),
+      await screen.findByRole('button', { name: 'Skip: Who are the sandwiches for?' }),
     );
-    await screen.findByText('Dismissed. Airhead will ask less like that.');
+    await screen.findByText('Skipped. Airhead will ask less like that.');
     const d = db();
     expect((await d.follow_ups.get(f.id))?.status).toBe('dismissed');
     const [corr] = await d.corrections.toArray();

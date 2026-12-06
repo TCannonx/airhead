@@ -158,7 +158,7 @@ function ItemForm({ item }: { item: Item }) {
             }
           />
         )}
-        <FollowUpList itemId={item.id} title="Questions about this" showSource={false} />
+        <FollowUpList itemId={item.id} title="Questions about this" />
         {source && !source.deleted_at && (
           <Section title="What Airhead did">
             <GroupedList label="From your note">

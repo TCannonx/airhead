@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { lit, sql, userIdFor } from './db.ts';
-import { openSuggestions, signIn } from './helpers.ts';
+import { openDone, openSuggestions, signIn } from './helpers.ts';
 
 // AI sorting end to end: the app, the real sort-batch Edge Function and the
 // database, with tests/mock-ai standing in for the Anthropic API (it rejects
@@ -45,15 +45,18 @@ test('a leave note becomes an action: booked, seen on the other device, undone',
   // Without an entitlement set, the balance waits for an OK and says why.
   await capture(a, 'I have 9.5 days annual leave left');
   await sortNow(a);
-  const asks = a.getByRole('list', { name: 'Needs your OK' });
+  const asks = a.getByRole('list', { name: 'Needs you' });
   await expect(asks.getByText('Leave left set to 9.5 days')).toBeVisible({ timeout: 60_000 });
   await expect(asks.getByText('Set your yearly entitlement first (Settings → Work)')).toBeVisible();
-  await expect(asks.getByRole('link', { name: 'Fix' })).toHaveAttribute('href', '/work');
+  await expect(
+    asks.getByRole('link', { name: 'Change: Leave left set to 9.5 days' }),
+  ).toHaveAttribute('href', '/work');
 
   // A clear booking is applied straight away, with Undo.
   await capture(a, 'off 22-24 Dec');
   await sortNow(a);
-  const done = a.getByRole('list', { name: 'Done by AI' });
+  await openDone(a);
+  const done = a.getByRole('list', { name: 'Done by Airhead' });
   await expect(done.getByText(/^Annual leave booked: 22–24 Dec/)).toBeVisible({
     timeout: 60_000,
   });
@@ -77,7 +80,8 @@ test('"dentist moved to thursday 4pm" moves the existing event', async ({ browse
   await capture(a, 'dentist friday 3pm');
   await capture(a, 'dentist moved to thursday 4pm');
   await sortNow(a);
-  const done = a.getByRole('list', { name: 'Done by AI' });
+  await openDone(a);
+  const done = a.getByRole('list', { name: 'Done by Airhead' });
   await expect(done.getByText(/^Moved “Dentist” to Thu /)).toBeVisible({ timeout: 60_000 });
 });
 
@@ -106,7 +110,8 @@ test('the haircut note: a repeating reminder, and a cash reminder before every b
     'I get a haircut every 2-3 weeks. Requires €20 cash. Remind me every 2-3 weeks to text barber for haircut and once booked, ensure I have cash for appointment',
   );
   await sortNow(a);
-  const done = a.getByRole('list', { name: 'Done by AI' });
+  await openDone(a);
+  const done = a.getByRole('list', { name: 'Done by Airhead' });
   await expect(
     done.getByText('Prep reminder: “Bring €20 cash” before “barber” or “haircut” events'),
   ).toBeVisible({ timeout: 60_000 });
@@ -144,7 +149,8 @@ test('a longer dated note: its event shows at once, then sorting tidies it and a
   await expect(a.getByText(/^Saved[.] (?:Event added: |Airhead will file it)/)).toBeVisible();
 
   await sortNow(a);
-  const done = a.getByRole('list', { name: 'Done by AI' });
+  await openDone(a);
+  const done = a.getByRole('list', { name: 'Done by Airhead' });
   await expect(done.getByText('Tidied “Training” and added 1 item')).toBeVisible({
     timeout: 60_000,
   });
@@ -314,14 +320,14 @@ test('a question asked on A is answered on B; the new task and details reach A; 
     'Planning Christmas sandwiches every week on a Friday. Still need to plan but keep as a placeholder',
   );
   await sortNow(a);
-  const askedA = a.getByRole('list', { name: 'Questions for you' });
+  const askedA = a.getByRole('list', { name: 'Needs you' });
   await expect(askedA.getByText('Who are the sandwiches for?', { exact: true })).toBeVisible({
     timeout: 60_000,
   });
 
   // B gets the questions too, and answers one with a quick answer.
   await openSuggestions(b);
-  const askedB = b.getByRole('list', { name: 'Questions for you' });
+  const askedB = b.getByRole('list', { name: 'Needs you' });
   await expect(askedB.getByText('Who are the sandwiches for?', { exact: true })).toBeVisible({
     timeout: 60_000,
   });

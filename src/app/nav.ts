@@ -17,4 +17,7 @@ export const TABS: NavItem[] = [
 /** Calendar: in the sidebar after Today; on the phone it opens from Today. */
 export const CALENDAR: NavItem = { to: '/calendar', label: 'Calendar', icon: 'calendar' };
 
+/** Suggestions: in the sidebar under Today, with the badge; on the phone it opens from Today. */
+export const SUGGESTIONS: NavItem = { to: '/suggestions', label: 'Suggestions', icon: 'inbox' };
+
 export const SETTINGS: NavItem = { to: '/settings', label: 'Settings', icon: 'settings' };

@@ -57,24 +57,29 @@ beforeEach(async () => {
   await db().delete();
 });
 
-describe('Inbox → Needs a tap', () => {
-  it('shows unsure items with one-tap choices, not the capture in Unsorted', async () => {
+describe('Suggestions → unsure items (Task 20.4)', () => {
+  it('shows an unsure item as a card with Accept, not the capture in Unsorted', async () => {
     await seedUnsure();
     renderInbox();
-    const review = await screen.findByRole('list', { name: 'Needs a tap' });
+    const review = await screen.findByRole('list', { name: 'Needs you' });
     expect(within(review).getByText('Garden thing')).toBeVisible();
-    expect(within(review).getByRole('button', { name: 'Keep as Idea' })).toBeVisible();
-    expect(within(review).getByRole('button', { name: 'Task' })).toBeVisible();
-    // The capture waits under Needs a tap, so Unsorted is empty.
+    expect(within(review).getByText('Airhead filed it as idea but wasn’t sure.')).toBeVisible();
+    expect(within(review).getByText('From your capture: "garden thing"')).toBeVisible();
+    expect(
+      await within(review).findByRole('button', { name: 'Accept: Garden thing' }),
+    ).toBeVisible();
+    // The capture waits as a card, so Unsorted is empty.
     expect(await screen.findByText('Nothing waiting. Everything is sorted.')).toBeVisible();
     expect(screen.queryByRole('list', { name: 'Unsorted' })).not.toBeInTheDocument();
   });
 
-  it('keeping the type confirms it: no correction, capture sorted', async () => {
+  it('Accept keeps the type: no correction, capture sorted', async () => {
     const { capture, item } = await seedUnsure();
     renderInbox();
-    const review = await screen.findByRole('list', { name: 'Needs a tap' });
-    await userEvent.click(within(review).getByRole('button', { name: 'Keep as Idea' }));
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    await userEvent.click(
+      await within(review).findByRole('button', { name: 'Accept: Garden thing' }),
+    );
 
     await waitFor(async () => expect((await db().items.get(item.id))?.status).toBe('open'));
     expect((await db().items.get(item.id))?.type).toBe('idea');
@@ -82,28 +87,33 @@ describe('Inbox → Needs a tap', () => {
     expect((await db().captures.get(capture.id))?.status).toBe('sorted');
   });
 
-  it('picking another type re-sorts it and records a correction for future batches', async () => {
+  it('Dismiss drops it, records a correction and settles the capture', async () => {
     const { capture, item } = await seedUnsure();
     renderInbox();
-    const review = await screen.findByRole('list', { name: 'Needs a tap' });
-    await userEvent.click(within(review).getByRole('button', { name: 'Task' }));
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    await userEvent.click(
+      await within(review).findByRole('button', { name: 'Dismiss: Garden thing' }),
+    );
 
-    await waitFor(async () => expect((await db().items.get(item.id))?.type).toBe('task'));
-    expect((await db().items.get(item.id))?.status).toBe('open');
+    await waitFor(async () => expect((await db().captures.get(capture.id))?.status).toBe('sorted'));
+    expect((await db().items.get(item.id))?.status).toBe('dropped');
     const [c] = await db().corrections.toArray();
-    expect(c).toMatchObject({
-      capture_id: capture.id,
-      from_value: { type: 'idea' },
-      to_value: { type: 'task' },
-    });
+    expect(c).toMatchObject({ capture_id: capture.id, from_value: { type: 'idea' } });
     expect((await db().captures.get(capture.id))?.status).toBe('sorted');
-    await waitFor(() =>
-      expect(screen.queryByRole('list', { name: 'Needs a tap' })).not.toBeInTheDocument(),
+    expect(await screen.findByText('Nothing needs you')).toBeVisible();
+  });
+
+  it('Change opens the item to fix it by hand', async () => {
+    const { item } = await seedUnsure();
+    renderInbox();
+    expect(await screen.findByRole('link', { name: 'Change: Garden thing' })).toHaveAttribute(
+      'href',
+      `/library/item/${item.id}`,
     );
   });
 
   it('a capture stays in review until its last unsure item is settled', async () => {
-    const { capture, item } = await seedUnsure();
+    const { capture } = await seedUnsure();
     const d = db();
     await save(
       d,
@@ -117,24 +127,23 @@ describe('Inbox → Needs a tap', () => {
     );
     d.close();
     renderInbox();
-    const review = await screen.findByRole('list', { name: 'Needs a tap' });
+    const review = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(
-      within(review).getAllByRole('button', { name: /^Keep as/ })[0] as HTMLElement,
+      await within(review).findByRole('button', { name: 'Accept: Garden thing' }),
     );
     await waitFor(async () => {
       const resolved = (await db().items.toArray()).filter((i) => i.status === 'open');
       expect(resolved).toHaveLength(1);
     });
     expect((await db().captures.get(capture.id))?.status).toBe('needs_review');
-    expect(item.id).toBeTruthy();
   });
 
-  it('date suggestions stay on Today, not here', async () => {
+  it('date suggestions are cards here too', async () => {
     const d = db();
     await save(d, 'items', newItem(U, { type: 'event', title: 'Call Mark', status: 'suggested' }));
     d.close();
     renderInbox();
-    await screen.findByRole('heading', { level: 1, name: 'Suggestions' });
-    expect(screen.queryByRole('list', { name: 'Needs a tap' })).not.toBeInTheDocument();
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    expect(await within(review).findByRole('button', { name: 'Accept: Call Mark' })).toBeVisible();
   });
 });
