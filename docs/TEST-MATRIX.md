@@ -394,6 +394,19 @@ Not provable by any layer here: real iPhone/iPad installs, Face ID, Pencil versu
 | System status row in Settings: ok / retrying / needs attention, last sorted, hidden offline; warns when no job has run for 26 hours or none has run yet | `lib/status/systemStatus.test.ts`, `features/settings/status.test.tsx` | `db/0062_system_status.test.sql` (owner rows only), `db/0063_ledger_fixes.test.sql` (`last_run_at`) | — | |
 | Keep-alive from a Cloudflare cron calling the `keepalive` RPC (`POST /rest/v1/rpc/keepalive`, anon may run it); GitHub check skips live until a `v*` release | `worker/keepalive.test.ts` | `db/0063_ledger_fixes.test.sql` (anon can run `keepalive()`) | — | Manual only: the cron firing on Cloudflare (Logs) |
 
+## Stage 2 — New shell (Phase 20)
+
+| Feature | Unit/component | Function/DB | End-to-end | Gap |
+| --- | --- | --- | --- | --- |
+| Labs: six toggles (Insights, Scout, Pages, Memory check-up, Planner costs, weekly review), all off by default; a hidden route redirects; Scout and weekly review jobs pause | `lib/labs.test.ts`, `features/settings/labs.test.tsx`, `features/today/scout.test.tsx` | — | — | |
+| Four tabs (Capture, Today, Library, Ask), header gear, iPad sidebar, `/ask` page, `/inbox` redirects to `/suggestions`, Today badge | `app/AppLayout.test.tsx`, `app/layout.test.ts`, `features/ask/ask.test.tsx`, `lib/badge.test.ts` | — | `e2e/shell.spec.ts` | Manual only: the safe areas with four tabs on the iPhone; the iPad sidebar |
+| Capture shows only the box and buttons; "Saved. Airhead will file it · View" toast for 4 s; the receipt "What Airhead did" on the item page; dictation | `features/capture/capture.test.tsx`, `features/capture/instant.test.tsx`, `features/capture/receipt.test.tsx`, `lib/capture/dictation.test.ts`, `lib/db/receipts.test.ts` | — | `e2e-sync/capture.spec.ts` | Manual only: keyboard dictation on iOS and in Chrome |
+| Suggestions page: filter All, Questions, Suggested, Approve; Accept, Change, Dismiss; Done by Airhead at `/suggestions/done` with Undo; badge on the entry | `features/suggestions/suggestions.test.tsx`, `features/suggestions/review.test.tsx`, `features/suggestions/aiActions.test.tsx`, `features/suggestions/followups.test.tsx`, `lib/suggestions/build.test.ts` | — | — | |
+| Today in three sections: Events with prep lines, Tasks, Suggestions (at most two cards) | `features/today/today.test.tsx`, `features/today/top3.test.tsx`, `lib/work/prepRules.test.ts` | — | — | |
+| Library: Unfiled at the top with Sort now, Sort as and Retry; To flesh out in Library; `features/inbox` removed | `features/library/unfiled.test.tsx`, `features/library/library.test.tsx` | — | `e2e-sync/ai.spec.ts` (sort and sync) | |
+| Settings: three groups, eight sub-pages, search, real values on every row (blank while loading, "Couldn't check", "Sync problem"), nothing removed, monthly AI cap in Airhead and AI | `features/settings/settings.test.tsx`, `features/settings/status.test.tsx` | — | — | |
+| Real install on the iPhone (home-screen app with the new shell) | — | — | — | Manual only: needs the device |
+
 ## Cross-cutting
 
 | Feature | Unit/component | Function/DB | End-to-end | Gap |

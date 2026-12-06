@@ -286,6 +286,19 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 - [ ] [ ] [ ] Settings shows the status row at the top: "All systems working" with when captures were last sorted (hidden when offline); "Not started yet" before the first background run, "Background jobs stopped" if nothing ran for over a day
 - [ ] After setting `KEEPALIVE_TARGETS` (BLOCKERS), Cloudflare → Workers & Pages → airhead → Logs shows the 06:17 UTC run with `ok: true` for dev (live shows `ok: false` until the v0.1.0 release adds its `keepalive` function)
 
+## Stage 2 — New shell
+
+- [ ] [ ] [ ] Load the latest version (Settings → Sync → Load latest version)
+- [ ] [ ] [ ] Four tabs and the gear on the phone; the iPad sidebar
+- [ ] [ ] [ ] Capture shows only the box and buttons; Save gives the toast and View opens the item
+- [ ] [ ] [ ] Dictate works on the iPhone keyboard and in Chrome
+- [ ] [ ] [ ] Today shows three sections, with the prep line on an event
+- [ ] [ ] [ ] Suggestions: filter, Accept and Dismiss, and Done by Airhead with Undo
+- [ ] [ ] [ ] Library shows Unfiled with Sort now
+- [ ] [ ] [ ] Settings groups and search; every old setting is still findable
+- [ ] [ ] [ ] Labs: turn Scout on and its cards return on Today
+- [ ] [ ] [ ] A push notification that used to open Inbox opens Suggestions
+
 ## v0.1 release
 
 - [ ] Everything above is ticked
