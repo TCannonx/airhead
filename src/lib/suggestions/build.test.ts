@@ -6,6 +6,7 @@ import {
   buildSuggestions,
   doneThisWeek,
   fromCapture,
+  fromNote,
   weekStartIso,
   type SuggestionInput,
 } from './build';
@@ -85,6 +86,7 @@ function input(o: Partial<SuggestionInput> = {}): SuggestionInput {
     leave: [],
     aiActions: [],
     captures: [],
+    notes: [],
     work: readWorkSettings(undefined),
     ...o,
   };
@@ -150,6 +152,20 @@ describe('buildSuggestions (Task 20.4)', () => {
     expect(noCapture[0]?.from).toBeNull();
     // Every card says why.
     expect(noCapture[0]?.why).toMatch(/\.$/);
+  });
+
+  it('a question about a note names the note', () => {
+    const note = newItem(U, { type: 'note', title: 'Christmas plans' });
+    const [s] = buildSuggestions(
+      input({ followUps: [followUp({ note_id: note.id })], notes: [note] }),
+    );
+    expect(s?.from).toBe('From your note: "Christmas plans"');
+    expect(fromNote('')).toBeNull();
+  });
+
+  it('an empty reason falls back to a plain why', () => {
+    const [s] = buildSuggestions(input({ aiActions: [action({ reason: '  ' })] }));
+    expect(s?.why).toBe('Airhead wasn’t sure enough to do this by itself.');
   });
 
   it('newest first', () => {
@@ -225,12 +241,19 @@ describe('this week (Monday start, local time)', () => {
         action({ status: 'applied', ...at('2026-11-29T23:59:00.000Z') }),
         action({ status: 'proposed', ...at('2026-12-04T09:00:00.000Z') }),
         action({ status: 'undone', ...at('2026-12-04T09:00:00.000Z') }),
+        // Proposed last week, accepted on Wednesday: counts by when it was applied.
+        action({
+          status: 'applied',
+          created_at: '2026-11-20T09:00:00.000Z',
+          updated_at: '2026-12-02T09:00:00.000Z',
+        }),
       ],
       now,
       'Europe/Dublin',
     );
-    expect(list.map((a) => a.created_at)).toEqual([
+    expect(list.map((a) => a.updated_at)).toEqual([
       '2026-12-04T09:00:00.000Z',
+      '2026-12-02T09:00:00.000Z',
       '2026-11-30T00:00:00.000Z',
     ]);
   });

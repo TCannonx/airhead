@@ -4,7 +4,7 @@ import { useDb } from '../../lib/db/context';
 import type { AirheadDb } from '../../lib/db/db';
 import { openFollowUps } from '../../lib/db/followUps';
 import { isInboxSuggestion } from '../../lib/db/sorting';
-import type { Capture } from '../../lib/schemas/records';
+import type { Capture, Item } from '../../lib/schemas/records';
 import {
   buildSuggestions,
   doneThisWeek,
@@ -37,7 +37,11 @@ export async function loadSuggestionInput(db: AirheadDb, userId: string): Promis
   for (const r of [...followUps, ...events, ...items, ...aiActions])
     if (r.capture_id) ids.add(r.capture_id);
   for (const f of facts) if (f.source_capture_id) ids.add(f.source_capture_id);
-  const captures = (await db.captures.bulkGet([...ids])).filter((c): c is Capture => !!c);
+  const noteIds = [...new Set(followUps.flatMap((f) => (f.note_id ? [f.note_id] : [])))];
+  const [captures, notes] = await Promise.all([
+    db.captures.bulkGet([...ids]).then((rows) => rows.filter((c): c is Capture => !!c)),
+    db.items.bulkGet(noteIds).then((rows) => rows.filter((n): n is Item => !!n)),
+  ]);
   return {
     followUps,
     events,
@@ -46,6 +50,7 @@ export async function loadSuggestionInput(db: AirheadDb, userId: string): Promis
     leave,
     aiActions,
     captures,
+    notes,
     work: readWorkSettings(settings),
   };
 }

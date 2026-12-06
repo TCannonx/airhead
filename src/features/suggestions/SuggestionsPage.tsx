@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Page } from '../../app/Page';
 import type { SuggestionKind } from '../../lib/suggestions/build';
+import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { GroupedList, Section } from '../../ui/GroupedList';
 import { ListRow } from '../../ui/ListRow';
@@ -27,7 +28,10 @@ export default function SuggestionsPage() {
   const list = useSuggestions();
   const done = useDoneThisWeek();
   const [filter, setFilter] = useState<Filter>('all');
-  const [status, setStatus] = useState('');
+  // The last card action's feedback, with Undo when it can be undone (a dismissed item).
+  const [status, setStatus] = useState<{ text: string; undo?: () => Promise<void> }>({
+    text: '',
+  });
   const shown = list?.filter((s) => filter === 'all' || s.kind === filter);
   const changes = done?.length ?? 0;
 
@@ -38,13 +42,17 @@ export default function SuggestionsPage() {
         options={FILTERS}
         value={filter}
         onChange={setFilter}
-        className="mb-4 flex w-full"
+        className="mb-4 w-full"
       />
       <Section>
         {shown && shown.length > 0 && (
           <GroupedList label="Needs you">
             {shown.map((s) => (
-              <SuggestionCard key={s.key} s={s} onDone={setStatus} />
+              <SuggestionCard
+                key={s.key}
+                s={s}
+                onDone={(text, undo) => setStatus({ text, undo })}
+              />
             ))}
           </GroupedList>
         )}
@@ -65,7 +73,21 @@ export default function SuggestionsPage() {
           </GroupedList>
         )}
         <p className="mt-2 px-4 text-footnote text-fg-muted" role="status" aria-live="polite">
-          {status}
+          {status.text}
+          {status.undo && (
+            <Button
+              size="sm"
+              variant="plain"
+              className="ml-2"
+              onClick={() => {
+                const undo = status.undo;
+                setStatus({ text: 'Back in the list.' });
+                void undo?.();
+              }}
+            >
+              Undo
+            </Button>
+          )}
         </p>
       </Section>
 

@@ -9,7 +9,13 @@ import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
 import { endLabel, eventLabel } from '../../lib/db/events';
 import { softDelete, update } from '../../lib/db/repository';
-import { changeItemType, SORTABLE_TYPES, TYPE_LABELS } from '../../lib/db/sorting';
+import {
+  changeItemType,
+  isInboxSuggestion,
+  resolveSuggestion,
+  SORTABLE_TYPES,
+  TYPE_LABELS,
+} from '../../lib/db/sorting';
 import { inWorkshop, leaveWorkshop, sendToWorkshop } from '../../lib/db/workshop';
 import type { Item, ItemType } from '../../lib/schemas/records';
 import { Top3Button } from '../today/Top3Controls';
@@ -87,7 +93,9 @@ function ItemForm({ item }: { item: Item }) {
 
   async function onSave() {
     await update(db, 'items', id, { title: title.trim(), body: body.trim() || null });
-    if (type !== item.type) await changeItemType(db, user?.id ?? '', id, type);
+    // Saving an unsure item settles it (Task 20.4): kept or re-typed, it leaves Suggestions.
+    if (isInboxSuggestion(item)) await resolveSuggestion(db, user?.id ?? '', id, type);
+    else if (type !== item.type) await changeItemType(db, user?.id ?? '', id, type);
   }
 
   async function onDelete() {

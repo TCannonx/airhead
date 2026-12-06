@@ -196,7 +196,7 @@ function baseChip(c: Capture, actions: AiAction[]): string {
   if (c.status === 'sorted' && typeof c.payload.rule_id === 'string')
     return 'Sorted (learned rule)';
   if (c.status === 'sorted') return 'Sorted';
-  if (c.status === 'needs_review') return 'Needs a tap';
+  if (c.status === 'needs_review') return 'Needs you';
   if (c.status === 'failed') return "Couldn't sort";
   return 'Sorting soon';
 }

@@ -5,11 +5,17 @@ import { useAuth } from '../../lib/auth/context';
 import { canApply, dismissAction, fixLink } from '../../lib/db/aiActions';
 import { useDb } from '../../lib/db/context';
 import type { AirheadDb } from '../../lib/db/db';
-import { acceptSuggestion, dismissSuggestion, eventLabel } from '../../lib/db/events';
+import { acceptSuggestion, eventLabel } from '../../lib/db/events';
 import { bookLeaveProposal, dismissLeaveProposal } from '../../lib/db/leave';
 import { createListFromSuggestion } from '../../lib/db/lists';
 import { approveFact, rejectFact } from '../../lib/db/memory';
-import { dropSuggestion, resolveSuggestion } from '../../lib/db/sorting';
+import {
+  dropSuggestion,
+  resolveSuggestion,
+  SORTABLE_TYPES,
+  TYPE_LABELS,
+  undoDropSuggestion,
+} from '../../lib/db/sorting';
 import type { AiAction, Capture, FollowUp, Item, MemoryFact } from '../../lib/schemas/records';
 import type { Suggestion, SuggestionSource } from '../../lib/suggestions/build';
 import { Button } from '../../ui/Button';
@@ -61,15 +67,19 @@ function Actions({
   accept,
   change,
   dismiss,
+  children,
 }: {
   title: string;
   accept: ReactNode;
   change: string;
   dismiss: () => Promise<unknown>;
+  /** More one-tap choices after Accept (an unsure item's other types). */
+  children?: ReactNode;
 }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       {accept}
+      {children}
       <Link
         to={change}
         aria-label={`Change: ${title}`}
@@ -107,12 +117,26 @@ function AcceptButton({ title, onClick }: { title: string; onClick: () => Promis
  * and why, with Accept / Change / Dismiss, or answer chips for a question.
  * Every action is the existing local write, so it works offline and syncs.
  */
-export function SuggestionCard({ s, onDone }: { s: Suggestion; onDone?: (text: string) => void }) {
+export function SuggestionCard({
+  s,
+  onDone,
+}: {
+  s: Suggestion;
+  /** Feedback for the page's status line, with an Undo when the action can be undone. */
+  onDone?: (text: string, undo?: () => Promise<void>) => void;
+}) {
   const db = useDb();
   const { user } = useAuth();
   const uid = user?.id ?? '';
   const work = useWork();
   const rec = useLiveQuery(() => loadSource(db, s.source), [db, s.source.type, s.source.id]);
+
+  // Dismissing an unsure item or a suggested event can be undone from the status line.
+  async function drop(itemId: string) {
+    const dropped = await dropSuggestion(db, uid, itemId);
+    if (dropped)
+      onDone?.('Dismissed. Airhead will learn from that.', () => undoDropSuggestion(db, dropped));
+  }
 
   let detail: string | null = null;
   let actions: ReactNode = null;
@@ -126,7 +150,7 @@ export function SuggestionCard({ s, onDone }: { s: Suggestion; onDone?: (text: s
         title={s.title}
         accept={<AcceptButton title={s.title} onClick={() => acceptSuggestion(db, ev.id)} />}
         change={`/library/item/${ev.id}`}
-        dismiss={() => dismissSuggestion(db, ev.id)}
+        dismiss={() => drop(ev.id)}
       />
     );
   } else if (rec?.type === 'item') {
@@ -140,8 +164,16 @@ export function SuggestionCard({ s, onDone }: { s: Suggestion; onDone?: (text: s
         title={s.title}
         accept={<AcceptButton title={s.title} onClick={keep} />}
         change={`/library/item/${item.id}`}
-        dismiss={() => dropSuggestion(db, uid, item.id)}
-      />
+        dismiss={() => drop(item.id)}
+      >
+        <div role="group" aria-label={`Or file “${s.title}” as`} className="flex flex-wrap gap-2">
+          {SORTABLE_TYPES.filter((t) => t !== item.type).map((t) => (
+            <Button key={t} size="sm" onClick={() => void resolveSuggestion(db, uid, item.id, t)}>
+              {TYPE_LABELS[t]}
+            </Button>
+          ))}
+        </div>
+      </Actions>
     );
   } else if (rec?.type === 'fact') {
     const f = rec.row;

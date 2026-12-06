@@ -29,6 +29,19 @@ function renderInbox() {
   );
 }
 
+function renderAt(path: string) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+  render(
+    <AuthProvider services={localServices()}>
+      <DataProvider userId={U}>
+        <AppLockProvider>
+          <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+        </AppLockProvider>
+      </DataProvider>
+    </AuthProvider>,
+  );
+}
+
 /** What an AI batch leaves behind for an unsure capture. */
 async function seedUnsure() {
   const d = db();
@@ -101,6 +114,67 @@ describe('Suggestions → unsure items (Task 20.4)', () => {
     expect(c).toMatchObject({ capture_id: capture.id, from_value: { type: 'idea' } });
     expect((await db().captures.get(capture.id))?.status).toBe('sorted');
     expect(await screen.findByText('Nothing needs you')).toBeVisible();
+  });
+
+  it('Undo after Dismiss puts the card back, removes the correction and reopens the capture', async () => {
+    const { capture, item } = await seedUnsure();
+    const user = userEvent.setup();
+    renderInbox();
+    await user.click(await screen.findByRole('button', { name: 'Dismiss: Garden thing' }));
+    expect(await screen.findByText('Dismissed. Airhead will learn from that.')).toBeVisible();
+    await waitFor(async () => expect((await db().captures.get(capture.id))?.status).toBe('sorted'));
+    const [c] = await db().corrections.toArray();
+    expect(c?.from_value).toEqual({ type: 'idea', title: 'Garden thing' });
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    expect(await within(review).findByText('Garden thing')).toBeVisible();
+    expect((await db().items.get(item.id))?.status).toBe('suggested');
+    await waitFor(async () =>
+      expect((await db().captures.get(capture.id))?.status).toBe('needs_review'),
+    );
+    expect((await db().corrections.get(c?.id ?? ''))?.deleted_at).not.toBeNull();
+  });
+
+  it('picking another type re-sorts it and records a correction for future batches', async () => {
+    const { capture, item } = await seedUnsure();
+    renderInbox();
+    const review = await screen.findByRole('list', { name: 'Needs you' });
+    const types = await within(review).findByRole('group', { name: 'Or file “Garden thing” as' });
+    expect(within(types).queryByRole('button', { name: 'Idea' })).toBeNull();
+    await userEvent.click(within(types).getByRole('button', { name: 'Task' }));
+
+    await waitFor(async () => expect((await db().items.get(item.id))?.type).toBe('task'));
+    expect((await db().items.get(item.id))?.status).toBe('open');
+    const [c] = await db().corrections.toArray();
+    expect(c).toMatchObject({
+      capture_id: capture.id,
+      from_value: { type: 'idea' },
+      to_value: { type: 'task' },
+    });
+    await waitFor(async () => expect((await db().captures.get(capture.id))?.status).toBe('sorted'));
+    expect(await screen.findByText('Nothing needs you')).toBeVisible();
+  });
+
+  it('saving an unsure item on its page settles it, so the card goes', async () => {
+    const { capture, item } = await seedUnsure();
+    renderAt(`/library/item/${item.id}`);
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText('Type'), 'task');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect((await db().items.get(item.id))?.status).toBe('open'));
+    expect((await db().items.get(item.id))?.type).toBe('task');
+    expect((await db().corrections.toArray())[0]?.to_value).toEqual({ type: 'task' });
+    await waitFor(async () => expect((await db().captures.get(capture.id))?.status).toBe('sorted'));
+  });
+
+  it('saving it unchanged keeps the type and settles it too', async () => {
+    const { item } = await seedUnsure();
+    renderAt(`/library/item/${item.id}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect((await db().items.get(item.id))?.status).toBe('open'));
+    expect(await db().corrections.count()).toBe(0);
   });
 
   it('Change opens the item to fix it by hand', async () => {

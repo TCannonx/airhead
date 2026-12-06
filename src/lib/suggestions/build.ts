@@ -44,19 +44,26 @@ export interface SuggestionInput {
   aiActions: AiAction[];
   /** Captures the records came from, for the "From your capture" line. */
   captures: Capture[];
+  /** Notes questions came from (follow-ups with a note_id), for "From your note". */
+  notes: Pick<Item, 'id' | 'title'>[];
   /** Leave types and working days, for leave cards. */
   work: WorkSettings;
 }
 
 const FROM_CHARS = 60;
 
-/** 'From your capture: "…"', cut to 60 characters with an ellipsis. */
-export function fromCapture(text: string | null | undefined): string | null {
+function fromLine(what: 'capture' | 'note', text: string | null | undefined): string | null {
   const t = (text ?? '').replace(/\s+/g, ' ').trim();
   if (!t) return null;
   const cut = t.length > FROM_CHARS ? `${t.slice(0, FROM_CHARS - 1).trimEnd()}…` : t;
-  return `From your capture: "${cut}"`;
+  return `From your ${what}: "${cut}"`;
 }
+
+/** 'From your capture: "…"', cut to 60 characters with an ellipsis. */
+export const fromCapture = (text: string | null | undefined) => fromLine('capture', text);
+
+/** 'From your note: "<title>"', for questions about a note rather than a capture. */
+export const fromNote = (title: string | null | undefined) => fromLine('note', title);
 
 /** A sorted capture with a leave proposal nobody booked or dismissed yet. */
 export const isLeaveProposal = (c: Capture) =>
@@ -71,6 +78,7 @@ const isSuggestedEvent = (i: Item) =>
 
 export function buildSuggestions(input: SuggestionInput): Suggestion[] {
   const captures = new Map(input.captures.map((c) => [c.id, c]));
+  const notes = new Map(input.notes.map((n) => [n.id, n.title]));
   const from = (captureId: string | null) =>
     captureId ? fromCapture(captures.get(captureId)?.text ?? captures.get(captureId)?.url) : null;
   const out = new Map<string, Suggestion>();
@@ -84,7 +92,7 @@ export function buildSuggestions(input: SuggestionInput): Suggestion[] {
     add({
       kind: 'question',
       title: f.question,
-      from: from(f.capture_id),
+      from: from(f.capture_id) ?? (f.note_id ? fromNote(notes.get(f.note_id)) : null),
       why: 'A quick answer helps Airhead plan this for you.',
       createdAt: f.created_at,
       source: { type: 'follow_up', id: f.id },
@@ -148,7 +156,7 @@ export function buildSuggestions(input: SuggestionInput): Suggestion[] {
       kind: 'approve',
       title: a.summary,
       from: from(a.capture_id) ?? fromCapture(a.quote),
-      why: a.reason ?? 'Airhead wasn’t sure enough to do this by itself.',
+      why: a.reason?.trim() || 'Airhead wasn’t sure enough to do this by itself.',
       createdAt: a.created_at,
       source: { type: 'ai_action', id: a.id },
     });
@@ -162,10 +170,14 @@ export function weekStartIso(now: Date, timeZone: string): string {
   return localMidnight(weekStart(localDate(now, timeZone)), timeZone);
 }
 
-/** What Airhead applied by itself this week (Monday start, local time), newest first. */
+/**
+ * What Airhead applied this week (Monday start, local time), newest first.
+ * Counted by when it was applied (`updated_at`): a proposal accepted today
+ * counts this week even if it was made earlier.
+ */
 export function doneThisWeek(actions: AiAction[], now: Date, timeZone: string): AiAction[] {
   const since = Date.parse(weekStartIso(now, timeZone));
   return actions
-    .filter((a) => a.status === 'applied' && !a.deleted_at && Date.parse(a.created_at) >= since)
-    .sort((x, y) => y.created_at.localeCompare(x.created_at));
+    .filter((a) => a.status === 'applied' && !a.deleted_at && Date.parse(a.updated_at) >= since)
+    .sort((x, y) => y.updated_at.localeCompare(x.updated_at));
 }

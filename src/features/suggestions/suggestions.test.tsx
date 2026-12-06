@@ -147,6 +147,14 @@ describe('Suggestions (Task 20.4)', () => {
     await user.click(await screen.findByRole('button', { name: 'Dismiss: Dentist' }));
     expect(await screen.findByText('Nothing needs you')).toBeVisible();
     expect((await db().items.get(ev.id))?.status).toBe('dropped');
+    // A correction, so learn_rules never takes the dismissed event as a confirmed pick.
+    await waitFor(async () => expect(await db().corrections.count()).toBe(1));
+    const [c] = await db().corrections.toArray();
+    expect(c).toMatchObject({
+      capture_id: ev.capture_id,
+      from_value: { type: 'event', title: 'Dentist' },
+      to_value: { dismissed: true, reason: 'not wanted' },
+    });
   });
 
   it('question card shows answer chips, not Accept', async () => {
@@ -170,7 +178,11 @@ describe('Suggestions (Task 20.4)', () => {
   it("bottom row counts this week's changes", async () => {
     for (let n = 0; n < 3; n++) await seedAction({ summary: `Change ${n}` });
     const old = new Date(Date.now() - 35 * 86_400_000).toISOString();
-    await seedAction({ summary: 'Old change', created_at: old, updated_at: old });
+    const stale = await seedAction({ summary: 'Old change', created_at: old });
+    // save() stamps updated_at; set it back to when it was applied, last month.
+    const d = db();
+    await d.ai_actions.update(stale.id, { updated_at: old });
+    d.close();
     renderAt('/suggestions');
     const row = await screen.findByRole('link', {
       name: 'Done by Airhead this week · 3 changes · each can be undone',
