@@ -202,16 +202,44 @@ Deno.test('at most 5 related, never the item itself or another item from the sam
       captureItems: new Map([[C1, [{ id: INSTANT, meta_status: 'pending' }]]]),
     },
   );
-  const fromNew = plan.links.filter((l) => l.from_item_id === plan.items[0]!.id);
+  // Only the capture's first item is linked, never to the capture's own items;
+  // confidence is kept within 0 to 1.
   assertEquals(
-    fromNew.map((l) => l.to_item_id),
-    [1, 2, 3, 4, 5].map(rel),
+    plan.links.map((l) => [l.from_item_id, l.to_item_id]),
+    [1, 2, 3, 4, 5].map((n) => [plan.items[0]!.id, rel(n)]),
   );
-  assertEquals(fromNew.length, MAX_RELATED);
-  // The instant event is linked too, but never to itself; confidence is kept within 0 to 1.
-  assert(plan.links.every((l) => l.from_item_id !== l.to_item_id && l.to_item_id !== INSTANT));
-  assert(plan.links.some((l) => l.from_item_id === INSTANT));
+  assertEquals(plan.links.length, MAX_RELATED);
   assert(plan.links.every((l) => l.confidence === 1));
+});
+
+Deno.test('related links go only from the capture’s first item, new or existing', () => {
+  const answer = (items: SortedItemT[]) => ({
+    results: [
+      result(C1, {
+        items,
+        meta: meta({ related: [{ id: rel(1), reason: 'x', confidence: 0.5 }] }),
+      }),
+    ],
+  });
+  const opts = {
+    ...ctx,
+    related: new Map([[C1, new Set([rel(1)])]]),
+    captureItems: new Map([[C1, [{ id: INSTANT, meta_status: 'pending' }]]]),
+  };
+  const two = planSort([C1], answer([item(), item({ title: 'Second' })]), opts);
+  assertEquals(
+    two.links.map((l) => l.from_item_id),
+    [two.items[0]!.id],
+  );
+  // No new items: the capture's existing item is the source.
+  const none = planSort([C1], answer([]), {
+    ...opts,
+    texts: new Map(),
+  });
+  assertEquals(
+    none.links.map((l) => l.from_item_id),
+    [INSTANT],
+  );
 });
 
 Deno.test('about is one line cut to 80 characters', () => {
@@ -221,6 +249,10 @@ Deno.test('about is one line cut to 80 characters', () => {
   assertEquals(about.length, ABOUT_MAX);
   assert(about.startsWith('First line word'));
   assertEquals(cleanAbout('  '), null);
+  // A surrogate pair at the cut is never split.
+  const emoji = cleanAbout(`${'a'.repeat(78)}😀😀😀`)!;
+  assertEquals(Array.from(emoji).length, ABOUT_MAX);
+  assert(emoji.endsWith('😀…'), emoji);
   const plan = planSort([C1], { results: [result(C1, { meta: meta({ about: long }) })] }, ctx);
   assertEquals(plan.items[0]!.about, about);
 });

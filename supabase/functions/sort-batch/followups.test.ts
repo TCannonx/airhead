@@ -71,6 +71,11 @@ Deno.test('the prompt asks for planning steps and specific questions, none on cl
   assert(SORT_BATCH_SYSTEM.includes('follow_ups'));
   assert(SORT_BATCH_SYSTEM.includes('gets NO questions'));
   assert(SORT_BATCH_SYSTEM.includes('answer_to'));
+  // Spec §7 (Task 21.2): one question, also when "who" or "what about" is missing.
+  assert(SORT_BATCH_SYSTEM.includes('at most ONE per capture'));
+  assert(SORT_BATCH_SYSTEM.includes('looks like a conversation or work information'));
+  assert(SORT_BATCH_SYSTEM.includes('who it was with or what it was about is missing'));
+  assert(SORT_BATCH_SYSTEM.includes('options: 0 to 3'));
 });
 
 Deno.test(

@@ -82,7 +82,8 @@ export function folderPaths(folders: FolderRow[]): string[] {
  * Where the model's meta files a capture. An existing path (from folder, or a
  * new_folder that turns out to exist) gives its id. Otherwise the new path
  * (new_folder, else an unknown folder) becomes a proposal under 'ask', or new
- * folders under 'auto' (reusing the existing part of the path). 'off' files
+ * folders under 'auto' (reusing the existing part of the path); an unknown
+ * folder with no new_folder is dropped under 'auto'. 'off' files
  * nothing; so does a path under a smart folder's name.
  */
 export function resolveFolder(
@@ -103,6 +104,8 @@ export function resolveFolder(
     return NONE;
   }
   const fresh = pathParts(meta.new_folder);
+  // An unknown `folder` is only ever proposed: under 'auto' it never creates one.
+  if (!fresh.length && mode === 'auto') return NONE;
   const parts = fresh.length ? fresh : named;
   if (!usable(parts)) return NONE;
   const hit = find(folders, parts);

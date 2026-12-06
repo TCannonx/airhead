@@ -36,8 +36,16 @@ Deno.test('a new folder under ask becomes proposed_folder', () => {
     proposed_folder: 'Work/Suppliers',
     new_folders: [],
   });
-  // An unknown folder is treated as a new one.
+  // An unknown folder is treated as a new one, but only ever proposed.
   assertEquals(resolveFolder(meta('Garden'), folders, SMART, 'ask').proposed_folder, 'Garden');
+});
+
+Deno.test('under auto an unknown folder with no new_folder is dropped, never created', () => {
+  assertEquals(resolveFolder(meta('Garden'), folders, SMART, 'auto'), {
+    folder_id: null,
+    proposed_folder: null,
+    new_folders: [],
+  });
 });
 
 Deno.test('under auto it becomes new folders with their parent chain', () => {

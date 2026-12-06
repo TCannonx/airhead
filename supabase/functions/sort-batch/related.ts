@@ -15,13 +15,20 @@ export interface CandidateItem {
 
 /** At most this many candidates per capture or note. */
 export const MAX_CANDIDATES = 5;
+/** Searches running at once, and the whole search's time budget. */
+export const SEARCH_CONCURRENCY = 5;
+export const SEARCH_DEADLINE_MS = 4_000;
 /** Characters of a capture's text used as the search query. */
 const QUERY_MAX = 500;
+
+const TIMED_OUT = Symbol('timed out');
 
 /**
  * Candidates for each text (keyed by capture id or "note:<id>"): at most 5 per
  * key, once each, never one of `exclude` (the batch's own items), in search
- * order. A failed search gives that key no candidates; it never fails the batch.
+ * order. Searches run at most `concurrency` at a time; a key whose search has
+ * not finished by the deadline gets no candidates (the count is logged). A
+ * failed search gives that key no candidates; it never fails the batch.
  */
 export async function relatedCandidates(
   deps: {
@@ -30,24 +37,55 @@ export async function relatedCandidates(
   },
   texts: Map<string, string>,
   exclude: Set<string>,
+  opts: { concurrency?: number; deadlineMs?: number } = {},
 ): Promise<Map<string, CandidateItem[]>> {
+  const concurrency = Math.max(1, opts.concurrency ?? SEARCH_CONCURRENCY);
+  const deadline = Date.now() + (opts.deadlineMs ?? SEARCH_DEADLINE_MS);
+  const queue = [...texts]
+    .map(([key, text]) => [key, text.replace(/\s+/g, ' ').trim().slice(0, QUERY_MAX)] as const)
+    .filter(([, query]) => query);
   const idsByKey = new Map<string, string[]>();
-  for (const [key, text] of texts) {
-    const query = text.replace(/\s+/g, ' ').trim().slice(0, QUERY_MAX);
-    if (!query) continue;
-    let hits: { item_id: string }[] = [];
-    try {
-      hits = await deps.search(query);
-    } catch {
-      hits = [];
+  let missed = 0;
+  let next = 0;
+
+  const worker = async () => {
+    while (next < queue.length) {
+      const [key, query] = queue[next++]!;
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        missed += 1;
+        continue;
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let hits: { item_id: string }[] | typeof TIMED_OUT;
+      try {
+        hits = await Promise.race([
+          deps.search(query),
+          new Promise<typeof TIMED_OUT>((resolve) => {
+            timer = setTimeout(() => resolve(TIMED_OUT), left);
+          }),
+        ]);
+      } catch {
+        hits = [];
+      } finally {
+        clearTimeout(timer);
+      }
+      if (hits === TIMED_OUT) {
+        missed += 1;
+        continue;
+      }
+      const ids: string[] = [];
+      for (const h of hits) {
+        if (!h.item_id || exclude.has(h.item_id) || ids.includes(h.item_id)) continue;
+        ids.push(h.item_id);
+      }
+      if (ids.length) idsByKey.set(key, ids);
     }
-    const ids: string[] = [];
-    for (const h of hits) {
-      if (!h.item_id || exclude.has(h.item_id) || ids.includes(h.item_id)) continue;
-      ids.push(h.item_id);
-    }
-    if (ids.length) idsByKey.set(key, ids);
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+  if (missed)
+    console.warn(`sort-batch: related search ran out of time for ${missed} of ${queue.length}`);
+
   const all = [...new Set([...idsByKey.values()].flat())];
   const out = new Map<string, CandidateItem[]>();
   if (!all.length) return out;

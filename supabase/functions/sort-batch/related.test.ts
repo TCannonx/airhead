@@ -44,3 +44,55 @@ Deno.test(
     assertEquals([out.has('note:n1'), out.has('c2')], [false, false]);
   },
 );
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+Deno.test('related search runs at most 5 at a time', async () => {
+  let running = 0;
+  let most = 0;
+  const texts = new Map(Array.from({ length: 12 }, (_, i) => [`c${i}`, `text ${i}`]));
+  const out = await relatedCandidates(
+    {
+      search: async () => {
+        running += 1;
+        most = Math.max(most, running);
+        await wait(5);
+        running -= 1;
+        return [{ item_id: 'x' }];
+      },
+      items: (ids) => Promise.resolve(ids.map(row)),
+    },
+    texts,
+    new Set(),
+  );
+  assertEquals(most, 5);
+  assertEquals(out.size, 12);
+});
+
+Deno.test('keys the search does not reach by the deadline get no candidates', async () => {
+  const texts = new Map(Array.from({ length: 4 }, (_, i) => [`c${i}`, `text ${i}`]));
+  const warn = console.warn;
+  const warned: string[] = [];
+  console.warn = (m: string) => warned.push(m);
+  try {
+    const out = await relatedCandidates(
+      {
+        // Each search takes 40 ms: one at a time, only the first finishes within 60 ms.
+        search: async (text) => {
+          await wait(40);
+          return [{ item_id: `i-${text.slice(-1)}` }];
+        },
+        items: (ids) => Promise.resolve(ids.map(row)),
+      },
+      texts,
+      new Set(),
+      { concurrency: 1, deadlineMs: 60 },
+    );
+    assertEquals([...out.keys()], ['c0']);
+    assertEquals(warned, ['sort-batch: related search ran out of time for 3 of 4']);
+    // The search that ran out of time finishes in the background; let it.
+    await wait(50);
+  } finally {
+    console.warn = warn;
+  }
+});

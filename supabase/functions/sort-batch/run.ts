@@ -484,9 +484,19 @@ async function loadBrain(
           .eq('user_id', userId)
           .in('capture_id', captureIds)
           .is('deleted_at', null)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ]);
-  const folders = (folderRows.data ?? []) as {
+  // A failed read never fails sorting, but it never guesses either: no folders
+  // means filing is off this batch; an unknown count or unknown items mean no
+  // questions this batch (the cap or "never ask twice" cannot be checked).
+  const failed = (what: string, error: { message: string } | null | undefined) => {
+    if (error) console.warn(`sort-batch: could not load ${what}: ${error.message}`);
+    return !!error;
+  };
+  const foldersFailed = failed('folders', folderRows.error);
+  const countFailed = failed('questions asked today', todayRows.error);
+  const itemsFailed = failed('the captures’ items', itemRows.error);
+  const folders = (foldersFailed ? [] : (folderRows.data ?? [])) as {
     id: string;
     name: string;
     parent_id: string | null;
@@ -509,11 +519,14 @@ async function loadBrain(
   const [byItem, byNote] = await Promise.all([
     ownIds.length
       ? db.from('follow_ups').select('item_id').eq('user_id', userId).in('item_id', ownIds)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
     noteIds.length
       ? db.from('follow_ups').select('note_id').eq('user_id', userId).in('note_id', noteIds)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  const askedFailed =
+    failed('earlier questions about items', byItem.error) ||
+    failed('earlier questions about notes', byNote.error);
   for (const r of (byItem.data ?? []) as { item_id: string | null }[])
     if (r.item_id) askedAbout.add(r.item_id);
   for (const r of (byNote.data ?? []) as { note_id: string | null }[])
@@ -554,10 +567,13 @@ async function loadBrain(
       .filter((f) => f.kind === 'user')
       .map((f) => ({ id: f.id, name: f.name, parent_id: f.parent_id })),
     smartNames: folders.filter((f) => f.kind === 'smart').map((f) => f.name),
-    filing,
+    filing: foldersFailed ? { ...filing, enabled: false } : filing,
     questions: {
       enabled: questionSettings.enabled,
-      left: Math.max(0, questionSettings.daily_cap - (todayRows.data ?? []).length),
+      left:
+        countFailed || itemsFailed || askedFailed
+          ? 0
+          : Math.max(0, questionSettings.daily_cap - (todayRows.data ?? []).length),
     },
     askedAbout,
     captureItems,

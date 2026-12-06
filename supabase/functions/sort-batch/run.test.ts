@@ -106,6 +106,8 @@ function scriptedDb(opts: {
   rpcs: Record<string, (args: Record<string, unknown>) => unknown>;
   table: (table: string, calls: Call[]) => unknown;
   single?: (table: string) => unknown;
+  /** A read that fails: the error message, or null. */
+  errors?: (table: string, calls: Call[]) => string | null;
 }) {
   const chains: { table: string; calls: Call[] }[] = [];
   const rpcCalls: [string, Record<string, unknown>][] = [];
@@ -117,7 +119,11 @@ function scriptedDb(opts: {
         get: (_t, prop) =>
           prop === 'then'
             ? (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) =>
-                Promise.resolve({ data: opts.table(table, rec.calls), error: null }).then(ok, bad)
+                Promise.resolve(
+                  opts.errors?.(table, rec.calls)
+                    ? { data: null, error: { message: opts.errors(table, rec.calls) } }
+                    : { data: opts.table(table, rec.calls), error: null },
+                ).then(ok, bad)
             : prop === 'maybeSingle'
               ? () => Promise.resolve({ data: opts.single?.(table) ?? null, error: null })
               : (...args: unknown[]) => {
@@ -283,3 +289,63 @@ Deno.test('questions asked today are counted from local midnight (Task 21.2)', a
     ['c1'],
   );
 });
+
+Deno.test(
+  'a failed read: no folders means filing off, no count or items means no questions',
+  async () => {
+    const run = async (failing: (table: string, calls: Call[]) => boolean) => {
+      const x = scriptedDb({
+        rpcs: {
+          claim_captures_for_sort: () => ({
+            data: [{ id: 'c1', text: 'need to sort out the party', url: null, payload: {} }],
+            error: null,
+          }),
+          apply_sort_batch: () => ({
+            data: { items: 1, captures: 1, links: 0, actions: 0 },
+            error: null,
+          }),
+        },
+        table: (table) =>
+          table === 'folders' ? [{ id: WORK_F, name: 'Work', parent_id: null, kind: 'user' }] : [],
+        errors: (table, calls) => (failing(table, calls) ? 'boom' : null),
+      });
+      const ai = fakeAI({
+        results: [
+          sortResult('c1', {
+            meta: { folder: 'Work', new_folder: '', about: '', occurred_at: '', related: [] },
+          }),
+        ],
+        digest: null,
+      });
+      const warn = console.warn;
+      const warned: string[] = [];
+      console.warn = (m: string) => warned.push(m);
+      try {
+        await runSortBatch({ db: x.db, ai: ai.ai, store: usage }, USER_A, false);
+      } finally {
+        console.warn = warn;
+      }
+      const content = (ai.calls[0]!.messages as { content: string }[])[0]!.content;
+      const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+        items: { folder_id: string | null }[];
+        follow_ups: unknown[];
+      };
+      return { content, plan, warned };
+    };
+
+    const ok = await run(() => false);
+    assertEquals([ok.plan.items[0]!.folder_id, ok.plan.follow_ups.length], [WORK_F, 1]);
+
+    const noFolders = await run((t) => t === 'folders');
+    assert(!noFolders.content.includes('<folders>'));
+    assertEquals(noFolders.plan.items[0]!.folder_id, null);
+    assertEquals(noFolders.warned, ['sort-batch: could not load folders: boom']);
+
+    const noCount = await run((t, c) => t === 'follow_ups' && has(c, 'eq', 'round', 1));
+    assertEquals(noCount.plan.follow_ups, []);
+
+    const noItems = await run((t, c) => t === 'items' && has(c, 'in', 'capture_id'));
+    assertEquals(noItems.plan.follow_ups, []);
+    assertEquals(noItems.plan.items[0]!.folder_id, WORK_F);
+  },
+);

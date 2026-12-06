@@ -21,13 +21,16 @@ insert into public.items (id, user_id, capture_id, type, title, meta_status, abo
   -- The capture's own instant event, still pending.
   ('e0000000-0000-4000-8000-000000000651', '00000000-0000-0000-0000-00000000000a',
    'c0000000-0000-4000-8000-000000000651', 'event', 'Call Anna', 'pending', null, '{}'),
-  -- The owner already set this one.
+  -- The owner already set this one (a rule item of the same capture).
   ('e0000000-0000-4000-8000-000000000652', '00000000-0000-0000-0000-00000000000a',
-   null, 'note', 'Owner filed', 'confirmed', 'Owner''s line', '{}'),
-  -- Never processed (NULL), with an old proposal and mentions.
+   'c0000000-0000-4000-8000-000000000651', 'note', 'Owner filed', 'confirmed', 'Owner''s line', '{}'),
+  -- Never processed (NULL), with mentions (another item of the same capture).
   ('e0000000-0000-4000-8000-000000000653', '00000000-0000-0000-0000-00000000000a',
-   null, 'note', 'Shed', null, null,
-   '{"proposed_folder": "Old", "mentions": [{"kind": "person", "name": "Niamh"}]}'),
+   'c0000000-0000-4000-8000-000000000651', 'note', 'Shed', null, null,
+   '{"mentions": [{"kind": "person", "name": "Niamh"}]}'),
+  -- Pending with nothing set yet.
+  ('e0000000-0000-4000-8000-000000000657', '00000000-0000-0000-0000-00000000000a',
+   null, 'note', 'Blank', 'pending', null, '{}'),
   -- Link targets: the owner's live item, another person's, a deleted one.
   ('e0000000-0000-4000-8000-000000000654', '00000000-0000-0000-0000-00000000000a',
    null, 'task', 'Q2 numbers', 'confirmed', null, '{}');
@@ -144,18 +147,82 @@ select is(
   'apply_item_meta on a confirmed item and an existing link changes nothing');
 
 -- A planned folder with a gone parent goes to the top; a folder id that is not
--- the owner's live user folder files nothing.
+-- the owner's live user folder files nothing (mentions that are not a list are none).
 select public.apply_item_meta('00000000-0000-0000-0000-00000000000a', $json$
   {"new_folders": [{"id": "f1000000-0000-4000-8000-000000000653", "name": "Loose",
                     "parent_id": "f9999999-0000-4000-8000-000000000000"}],
-   "meta_updates": [{"item_id": "e0000000-0000-4000-8000-000000000651",
+   "meta_updates": [{"item_id": "e0000000-0000-4000-8000-000000000657",
      "folder_id": "f01d0004-0000-0000-0000-00000000000a", "proposed_folder": null, "occurred_at": null,
-     "about": "Smart folders are not targets", "topic_names": [], "mentions": [], "meta_status": "proposed"}]}
+     "about": "Smart folders are not targets", "topic_names": "Garden", "mentions": {"kind": "person"},
+     "meta_status": "proposed"}]}
   $json$::jsonb);
 select ok((select parent_id is null from public.folders where id = 'f1000000-0000-4000-8000-000000000653'),
   'a planned folder whose parent is gone is created at the top');
-select is((select coalesce(folder_id::text, 'none') from public.items where id = 'e0000000-0000-4000-8000-000000000651'),
-  'none', 'a smart folder (or anyone else''s) is never set as an item''s folder');
+select is((select coalesce(folder_id::text, 'none') || ' ' || about || ' ' || (data ? 'mentions')::text
+             from public.items where id = 'e0000000-0000-4000-8000-000000000657'),
+  'none Smart folders are not targets false',
+  'a smart folder (or anyone else''s) is never set as an item''s folder; non-list mentions are ignored');
+
+-- A later look (a note's newest words) only fills what is empty.
+select public.apply_item_meta('00000000-0000-0000-0000-00000000000a', $json$
+  {"meta_updates": [
+    {"item_id": "e0000000-0000-4000-8000-000000000651", "folder_id": "f01d0001-0000-0000-0000-00000000000a",
+     "proposed_folder": null, "occurred_at": "2026-11-05T09:00:00Z", "about": "Something else",
+     "topic_names": [], "mentions": [], "meta_status": "proposed"},
+    {"item_id": "e0000000-0000-4000-8000-000000000653", "folder_id": null, "proposed_folder": "Elsewhere",
+     "occurred_at": null, "about": null, "topic_names": [], "mentions": [], "meta_status": "proposed"}]}
+  $json$::jsonb);
+select is(
+  (select folder_id::text || ' ' || about || ' ' || (occurred_at = '2026-11-05T09:00:00Z')::text
+     from public.items where id = 'e0000000-0000-4000-8000-000000000651'),
+  'f1000000-0000-4000-8000-000000000652 Call about Q3 true',
+  'a second meta update with a different folder and about keeps the first ones and fills the empty when');
+select is(
+  (select data ->> 'proposed_folder' || ' ' || about || ' ' || (occurred_at is not null)::text
+     from public.items where id = 'e0000000-0000-4000-8000-000000000653'),
+  'Home/Shed Shed things true',
+  'NULLs never clear a value and a proposal is never replaced or stripped');
+
+-- A capture sorted meanwhile: its items get no metadata and no links; an
+-- inserted item's folder that is not a live user folder is cleared.
+insert into public.captures (id, user_id, text, status) values
+  ('c0000000-0000-4000-8000-000000000652', '00000000-0000-0000-0000-00000000000a', 'Sorted meanwhile', 'sorted'),
+  ('c0000000-0000-4000-8000-000000000653', '00000000-0000-0000-0000-00000000000a', 'Still open', 'unsorted');
+insert into public.items (id, user_id, capture_id, type, title, meta_status) values
+  ('e0000000-0000-4000-8000-000000000658', '00000000-0000-0000-0000-00000000000a',
+   'c0000000-0000-4000-8000-000000000652', 'task', 'Late', 'pending');
+select is(
+  public.apply_sort_batch('00000000-0000-0000-0000-00000000000a', $json$
+  {
+    "captures": [{"id": "c0000000-0000-4000-8000-000000000652", "status": "sorted"},
+                 {"id": "c0000000-0000-4000-8000-000000000653", "status": "sorted"}],
+    "items": [
+      {"id": "10000000-0000-4000-8000-000000000653", "capture_id": "c0000000-0000-4000-8000-000000000653",
+       "type": "task", "title": "Filed into a smart folder", "status": "open", "all_day": false,
+       "topic_names": [], "confidence": 0.9, "data": {},
+       "folder_id": "f01d0004-0000-0000-0000-00000000000a", "about": "x", "meta_status": "proposed"}
+    ],
+    "meta_updates": [
+      {"item_id": "e0000000-0000-4000-8000-000000000658", "folder_id": "f01d0001-0000-0000-0000-00000000000a",
+       "proposed_folder": null, "occurred_at": null, "about": "Too late", "topic_names": [], "mentions": [],
+       "meta_status": "proposed"}
+    ],
+    "links": [
+      {"id": "a0000000-0000-4000-8000-000000000656", "from_item_id": "e0000000-0000-4000-8000-000000000658",
+       "to_item_id": "e0000000-0000-4000-8000-000000000654", "kind": "related", "reason": "x", "confidence": 0.5}
+    ]
+  }
+  $json$::jsonb),
+  '{"items": 1, "captures": 1, "links": 0, "actions": 0}'::jsonb,
+  'apply_item_meta runs only for captures still open: nothing for the one sorted meanwhile');
+select is(
+  (select coalesce(about, 'none') || ' ' || meta_status || ' ' ||
+          (select count(*)::text from public.item_links l where l.from_item_id = i.id)
+     from public.items i where id = 'e0000000-0000-4000-8000-000000000658'),
+  'none pending 0', 'the item of a capture sorted meanwhile keeps its metadata and gets no link');
+select is(
+  (select coalesce(folder_id::text, 'none') from public.items where id = '10000000-0000-4000-8000-000000000653'),
+  'none', 'an inserted item''s folder that is not a live user folder is cleared');
 
 -- items_meta_guard: a device write that is not confirmed keeps 'proposed' metadata too.
 set local role authenticated;

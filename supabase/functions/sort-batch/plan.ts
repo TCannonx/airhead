@@ -298,7 +298,14 @@ export interface SortPlan {
 export function cleanAbout(raw: string | null | undefined): string | null {
   const line = (raw ?? '').replace(/\s+/g, ' ').trim();
   if (!line) return null;
-  return line.length > ABOUT_MAX ? `${line.slice(0, ABOUT_MAX - 1).trimEnd()}…` : line;
+  // Counted in code points, so a surrogate pair (an emoji) is never split.
+  const chars = Array.from(line);
+  return chars.length > ABOUT_MAX
+    ? `${chars
+        .slice(0, ABOUT_MAX - 1)
+        .join('')
+        .trimEnd()}…`
+    : line;
 }
 
 /** When it happened: a readable time that is not in the future, as UTC ISO, or null. */
@@ -606,7 +613,7 @@ export function planSort(
   /**
    * A capture's meta goes on all its items: the new ones (in their insert) and
    * the ones it already has that are not confirmed (instant event, rule items,
-   * reading item), each linked to the related items.
+   * reading item). The first of them is linked to the related items.
    */
   const fileCapture = (r: SortAnswer['results'][number], captureId: string, untrusted: boolean) => {
     const existing = ctx.captureItems?.get(captureId) ?? [];
@@ -633,7 +640,9 @@ export function planSort(
         mentions: [],
         meta_status: 'proposed',
       });
-    relatedLinks([...mine.map((p) => p.id), ...open.map((x) => x.id)], m.related);
+    // One source per capture: its first new item, else its first existing one.
+    const from = mine[0]?.id ?? open[0]?.id;
+    if (from) relatedLinks([from], m.related);
   };
 
   /**
