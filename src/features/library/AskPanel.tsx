@@ -5,10 +5,13 @@ import { useAuth } from '../../lib/auth/context';
 import type { AskOutcome } from '../../lib/auth/types';
 import { useDb } from '../../lib/db/context';
 import { updateSettingsData } from '../../lib/db/settings';
+import { matchFacts } from '../../lib/facts/match';
+import type { Item } from '../../lib/schemas/records';
 import { useOnline } from '../../lib/useOnline';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { TextField } from '../../ui/TextField';
+import { FactCard } from './FactCard';
 
 /** Rough cost per question: ~2,000 tokens in, ~300 out. */
 const COST = { small: '≈ €0.002', large: '≈ €0.01' } as const;
@@ -28,6 +31,7 @@ export default function AskPanel() {
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AskOutcome | null>(null);
+  const [facts, setFacts] = useState<Item[]>([]);
   const ask = services.ask;
 
   if (!ask)
@@ -40,6 +44,8 @@ export default function AskPanel() {
   const submit = async () => {
     const q = question.trim();
     if (!q) return;
+    // Quick facts are matched here on the device and never sent with the question (Task 21.5).
+    setFacts(matchFacts(q, await db.items.where('type').equals('fact').toArray()));
     setBusy(true);
     try {
       setResult(await ask.ask(q));
@@ -92,6 +98,15 @@ export default function AskPanel() {
           </select>
         </label>
       </div>
+      {facts.length > 0 && (
+        <ul aria-label="Matching quick facts" className="space-y-2">
+          {facts.map((f) => (
+            <li key={f.id}>
+              <FactCard fact={f} />
+            </li>
+          ))}
+        </ul>
+      )}
       {result &&
         (result.ok ? (
           <Card className="text-body">

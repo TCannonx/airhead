@@ -14,7 +14,9 @@ import { TextField } from '../../ui/TextField';
 import NewNoteButtons from '../notes/NewNoteButtons';
 import { CapturePanel } from './CapturePanel';
 import { FoldersSection } from './FoldersSection';
+import { FactResult } from './FactCard';
 import { ItemLink } from './ItemLink';
+import { QuickFacts } from './QuickFacts';
 import { RecentSection } from './RecentSection';
 import { ToFleshOut } from './ToFleshOut';
 import { UnfiledSection } from './UnfiledSection';
@@ -72,7 +74,9 @@ export default function LibraryPage() {
           ) : (
             <GroupedList label="Search results">
               {results?.map((r) =>
-                r.kind === 'item' ? (
+                r.kind === 'item' && r.itemType === 'fact' ? (
+                  <FactResult key={`${r.kind}:${r.id}`} id={r.id} />
+                ) : r.kind === 'item' ? (
                   <ItemLink
                     key={`${r.kind}:${r.id}`}
                     to={`/library/item/${r.id}`}
@@ -89,7 +93,7 @@ export default function LibraryPage() {
       ) : (
         <>
           <UnfiledSection />
-          {/* Quick facts go here (Task 21.5). */}
+          <QuickFacts />
           <FoldersSection />
           <RecentSection />
           <ToFleshOut />
