@@ -429,13 +429,13 @@ test('What Airhead did: waiting before sorting, then every outcome with its word
     await expect(page.getByRole('heading', { name: 'What Airhead did' })).toBeVisible({
       timeout: 30_000,
     });
-    const from = page.getByRole('list', { name: 'From your note' });
-    const lines = from.getByRole('list', { name: 'What Airhead did' });
+    // Under a day old, the receipt starts open on the item page (Task 21.7).
+    const lines = page.getByRole('list', { name: 'What Airhead did' });
     await expect(async () => {
       // The receipt may reach this device late: reload the item, never re-click the list.
       if (!(await lines.isVisible())) {
         await page.goto(itemUrl);
-        await from.getByText('What Airhead did', { exact: true }).click({ timeout: 5_000 });
+        await lines.waitFor({ timeout: 5_000 });
       }
       await expect(
         lines.getByRole('link', { name: 'Made a task with 3 steps: Plan Christmas sandwiches' }),
@@ -563,9 +563,10 @@ test('a related link made by sorting shows as Linked on one note and Mentioned i
       async () => {
         await b.evaluate(() => window.dispatchEvent(new Event('online')));
         await b.goto(`/library/item/${firstId}`);
-        return (await b.getByRole('list', { name: 'Mentioned in' }).count()) > 0
-          ? b.getByRole('list', { name: 'Mentioned in' }).innerText()
-          : '';
+        // The page renders after the navigation: give the list a moment to appear.
+        const list = b.getByRole('list', { name: 'Mentioned in' });
+        await list.waitFor({ timeout: 4_000 }).catch(() => undefined);
+        return (await list.count()) > 0 ? list.innerText() : '';
       },
       { timeout: 60_000, intervals: [5_000] },
     )
