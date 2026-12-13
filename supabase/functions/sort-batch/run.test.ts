@@ -554,6 +554,55 @@ Deno.test(
   },
 );
 
+Deno.test('every secret line of a capture is masked, not only the first (Task 21.3)', async () => {
+  const x = scriptedDb({
+    rpcs: {
+      claim_captures_for_sort: () => ({
+        data: [
+          {
+            id: 'c1',
+            text: 'buy milk\ndoor code 1111#\nwifi pw: Red-Cat-99',
+            url: null,
+            payload: {},
+          },
+        ],
+        error: null,
+      }),
+      hybrid_search_for: () => ({ data: [], error: null }),
+      relevant_facts: () => ({ data: [], error: null }),
+      apply_sort_batch: () => ({
+        data: { items: 2, captures: 1, links: 0, actions: 0 },
+        error: null,
+      }),
+    },
+    table: () => [],
+  });
+  const ai = fakeAI({ results: [sortResult('c1')], digest: null });
+  const embedded: string[] = [];
+  await runSortBatch(
+    {
+      db: x.db,
+      ai: ai.ai,
+      store: usage,
+      embed: (text) => {
+        embedded.push(text);
+        return Promise.resolve(Array.from({ length: 384 }, () => 0));
+      },
+    },
+    USER_A,
+    false,
+  );
+  const requests = JSON.stringify(ai.calls);
+  for (const seen of [requests, JSON.stringify(embedded), JSON.stringify(x.rpcCalls.slice(1))]) {
+    const outside = seen.replace(/"value":"[^"]*"/g, '');
+    assert(!outside.includes('1111#') && !outside.includes('Red-Cat-99'), outside);
+  }
+  const plan = x.rpcCalls.find(([n]) => n === 'apply_sort_batch')![1].p_plan as {
+    captures: { id: string; text?: string }[];
+  };
+  assertEquals(plan.captures[0]?.text, 'buy milk\ndoor code •••\nwifi pw: •••');
+});
+
 Deno.test('a saved page waiting for its summary has its secret masked (Task 21.3)', async () => {
   const x = scriptedDb({
     rpcs: {

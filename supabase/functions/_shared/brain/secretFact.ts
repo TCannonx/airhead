@@ -106,8 +106,13 @@ const LINKS = /https?:\/\/[^\s<>"']+/gi;
  * out, reads as a secret fact.
  */
 export function findSecretIn(text: string): { label: string; value: string } | null {
-  for (const raw of (text ?? '').split('\n')) {
-    const line = raw.replace(LINKS, ' ').replace(/\s+/g, ' ').trim();
+  for (const raw of (text ?? '').split(/\r\n|\r|\n/)) {
+    // A list marker ("- ", "* ", "• ", "1. ") is not part of the label.
+    const line = raw
+      .replace(LINKS, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^(?:[-*•]|\d+[.)])\s+/, '');
     const hit = line ? detectSecret(line) : null;
     if (hit) return hit;
   }
@@ -176,7 +181,8 @@ export function captureSecret(capture: {
     return hit ? { ...hit, text: hit.label, masked: false } : null;
   }
   const hit = findSecretIn(text);
-  return hit ? { ...hit, text: maskSecretIn(text, hit), masked: true } : null;
+  // Every secret line is masked, not only the one that becomes the fact.
+  return hit ? { ...hit, text: maskSecrets(maskSecretIn(text, hit)), masked: true } : null;
 }
 
 /**

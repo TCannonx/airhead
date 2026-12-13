@@ -111,3 +111,22 @@ describe('fix round 3: several lines and links', () => {
     );
   });
 });
+
+describe('fix round 4: every secret line, list markers', () => {
+  it('two secret lines: the fact is the first, and both values are masked', () => {
+    const hit = captureSecret({ text: 'door code 4821#\nwifi pw: Blue-Fox-77' });
+    expect(hit?.label).toBe('Door code');
+    expect(hit?.value).toBe('4821#');
+    expect(hit?.text).not.toContain('4821#');
+    expect(hit?.text).not.toContain('Blue-Fox-77');
+    expect(hit?.text).toContain('wifi pw: •••');
+  });
+
+  it('a list marker is not part of the label, and a lone carriage return splits lines', () => {
+    expect(captureSecret({ text: 'buy milk\n- door code 4821#' })?.label).toBe('Door code');
+    expect(captureSecret({ text: 'buy milk\n1. gate code 9876*' })?.label).toBe('Gate code');
+    const cr = captureSecret({ text: 'Buy milk\rdoor code 4821#' });
+    expect(cr?.label).toBe('Door code');
+    expect(cr?.text).not.toContain('4821#');
+  });
+});

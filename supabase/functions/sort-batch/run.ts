@@ -482,7 +482,7 @@ export function guardSecrets(captures: BatchCapture[]): {
     const hit = captureSecret({ text: c.text, url: c.url, photo });
     if (!hit) return c.text === null ? c : { ...c, text: redactForAI(c.text) };
     secrets.set(c.id, hit);
-    return { ...c, text: hit.text };
+    return { ...c, text: redactForAI(hit.text) };
   });
   return { batch, secrets, factItems };
 }
