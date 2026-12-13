@@ -6,6 +6,7 @@ import SharePage from '../features/capture/SharePage';
 import AskPage from '../features/ask/AskPage';
 import InsightsPage from '../features/insights/InsightsPage';
 import AllItemsPage from '../features/library/AllItemsPage';
+import FactsPage from '../features/library/FactsPage';
 import ItemPage from '../features/library/ItemPage';
 import LibraryPage from '../features/library/LibraryPage';
 import ListsPage from '../features/library/ListsPage';
@@ -52,6 +53,7 @@ export const routes: RouteObject[] = [
       { path: 'inbox', element: <Navigate to="/suggestions" replace /> },
       { path: 'library', Component: LibraryPage },
       { path: 'library/all', Component: AllItemsPage },
+      { path: 'library/facts', Component: FactsPage },
       { path: 'library/item/:id', Component: ItemPage },
       { path: 'library/trash', Component: TrashPage },
       { path: 'library/lists', Component: ListsPage },

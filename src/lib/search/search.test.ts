@@ -55,4 +55,30 @@ describe('SearchIndex', () => {
     expect(idx.search('dropped')).toEqual([]);
     expect(idx.search('   ')).toEqual([]);
   });
+
+  it('a non-secret fact is found by its value', () => {
+    const idx = new SearchIndex();
+    const f = newItem(U, {
+      type: 'fact',
+      title: 'Wifi password',
+      data: { value: 'Blue-Fox-77', secret: false, uses: 0 },
+    });
+    idx.sync([f], []);
+    expect(idx.search('Blue-Fox')).toEqual([
+      expect.objectContaining({ id: f.id, itemType: 'fact' }),
+    ]);
+  });
+
+  it('a secret fact is found by its label, never by its value', () => {
+    const idx = new SearchIndex();
+    const f = newItem(U, {
+      type: 'fact',
+      title: 'Door code',
+      body: '4821#',
+      data: { value: '4821#', secret: true, uses: 0 },
+    });
+    idx.sync([f], []);
+    expect(idx.search('door code').map((r) => r.id)).toEqual([f.id]);
+    expect(idx.search('4821')).toEqual([]);
+  });
 });

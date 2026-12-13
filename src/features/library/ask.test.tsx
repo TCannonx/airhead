@@ -9,6 +9,7 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import type { AskService, Services } from '../../lib/auth/types';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
+import { createFact } from '../../lib/db/facts';
 import { newItem, save } from '../../lib/db/repository';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
@@ -85,5 +86,28 @@ describe('Ask Airhead (Task 7.10)', () => {
     renderAt('/ask', { ...localServices(), ask: fakeAsk('x').service });
     expect(await screen.findByText(/Library search works offline/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
+  });
+});
+
+describe('Quick facts in Ask (Task 21.5)', () => {
+  it('Ask shows the matching fact card next to the answer, and the question sent to the server has no fact value', async () => {
+    const d = db();
+    const item = await save(d, 'items', newItem(U, { type: 'idea', title: 'Budget review' }));
+    await createFact(d, U, { label: 'Office door code', value: '4821#', secret: true });
+    await createFact(d, U, { label: 'Wifi password', value: 'Blue-Fox-77', secret: false });
+    d.close();
+    const { service, questions } = fakeAsk(item.id);
+    renderAt('/ask', { ...localServices(), ask: service });
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Question'), "What's the office door code?");
+    await user.click(screen.getByRole('button', { name: 'Ask' }));
+    const card = await screen.findByRole('group', { name: 'Quick fact: Office door code' });
+    expect(card).toHaveTextContent('••••');
+    expect(
+      screen.queryByRole('group', { name: 'Quick fact: Wifi password' }),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText('Travel is cut by ten percent.')).toBeInTheDocument();
+    expect(questions).toEqual(["What's the office door code?"]);
+    expect(JSON.stringify(questions)).not.toContain('4821#');
   });
 });

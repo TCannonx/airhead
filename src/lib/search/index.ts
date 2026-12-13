@@ -22,6 +22,16 @@ interface Doc {
 const firstLine = (s: string) => s.split('\n')[0]?.trim() ?? '';
 
 /**
+ * What an item is found by besides its title. A quick fact is found by its
+ * value only when it is not secret; a secret fact only by its label (Task 21.5).
+ */
+function itemBody(i: Item, nd: NoteDoc | undefined): string {
+  if (i.type === 'fact')
+    return i.data.secret !== true && typeof i.data.value === 'string' ? i.data.value : '';
+  return [i.body ?? '', nd ? docText(nd) : '', summaryText(i)].filter(Boolean).join('\n');
+}
+
+/**
  * On-device full-text search over item titles and bodies, note text (typed
  * text, text boxes, and the summary and transcription once summarised) and capture text
  * (MiniSearch). Kept in memory and updated incrementally: only rows whose
@@ -57,7 +67,7 @@ export class SearchIndex {
           kind: 'item',
           id: i.id,
           title: i.title,
-          body: [i.body ?? '', nd ? docText(nd) : '', summaryText(i)].filter(Boolean).join('\n'),
+          body: itemBody(i, nd),
           itemType: i.type,
         },
       });

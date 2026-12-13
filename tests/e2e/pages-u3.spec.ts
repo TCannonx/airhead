@@ -23,6 +23,30 @@ for (const [name, size] of SIZES) {
   test.describe(`11.U3 pages (${name})`, () => {
     test.use(size);
 
+    test('a quick fact is saved, masked, and listed under All facts (Task 21.5)', async ({
+      page,
+    }) => {
+      await open(page, '/library', 'Library');
+      const facts = page.getByRole('region', { name: 'Quick facts' });
+      await facts.getByRole('button', { name: 'New quick fact' }).click();
+      const sheet = page.getByRole('dialog', { name: 'New quick fact' });
+      await sheet.getByLabel('Label').fill('Gate code');
+      await sheet.getByLabel('Value').fill('9876*');
+      await sheet.getByRole('switch', { name: /Secret/ }).click();
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      const tile = facts.getByRole('button', { name: /Gate code/ });
+      await expect(tile).toContainText('••••');
+      await axe(page);
+      if (name === 'phone') await touchTargets(page);
+      await facts.getByRole('link', { name: 'All facts' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Quick facts' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Quick fact: Gate code' })).toContainText(
+        '••••',
+      );
+      await axe(page);
+      if (name === 'phone') await touchTargets(page);
+    });
+
     test('the Ask tab renders its box', async ({ page }) => {
       await open(page, '/ask', 'Ask');
       await axe(page);
