@@ -27,12 +27,16 @@ function renderAt(path: string) {
   );
 }
 
-async function seed() {
+async function seed(captured_at?: string) {
   const d = db();
   const cap = await save(
     d,
     'captures',
-    newCapture(U, { text: 'Training on Tuesday. Remind me the day before', status: 'sorted' }),
+    newCapture(U, {
+      text: 'Training on Tuesday. Remind me the day before',
+      status: 'sorted',
+      ...(captured_at ? { captured_at } : {}),
+    }),
   );
   const ev = await save(
     d,
@@ -80,9 +84,8 @@ describe('What Airhead did, on captures and items (Task 12.3)', () => {
     const user = userEvent.setup();
     renderAt(`/library/item/${ev.id}`);
     expect(await screen.findByRole('heading', { name: 'What Airhead did' })).toBeVisible();
-    const from = await screen.findByRole('list', { name: 'From your note' });
-    await user.click(await within(from).findByText('What Airhead did'));
-    const lines = within(from).getByRole('list', { name: 'What Airhead did' });
+    // Under a day old, the receipt starts open on the item page (Task 21.7).
+    const lines = await screen.findByRole('list', { name: 'What Airhead did' });
     expect(within(lines).getByText('from “Training on Tuesday”')).toBeVisible();
     expect(within(lines).getByText('from “Remind me the day before”')).toBeVisible();
     await user.click(
@@ -101,12 +104,21 @@ describe('What Airhead did, on captures and items (Task 12.3)', () => {
 
   it('the item page shows the note it came from and its receipt', async () => {
     const { ev } = await seed();
+    renderAt(`/library/item/${ev.id}`);
+    const wrote = await screen.findByRole('list', { name: 'What you wrote' });
+    expect(within(wrote).getByText('Training on Tuesday. Remind me the day before')).toBeVisible();
+    const lines = await screen.findByRole('list', { name: 'What Airhead did' });
+    expect(within(lines).getByText('Reminder 1 day before Training')).toBeVisible();
+  });
+
+  it('the receipt is one line after a day and expands on tap', async () => {
+    const { ev } = await seed('2026-12-01T09:00:00.000Z');
     const user = userEvent.setup();
     renderAt(`/library/item/${ev.id}`);
-    const from = await screen.findByRole('list', { name: 'From your note' });
-    expect(within(from).getByText('Training on Tuesday. Remind me the day before')).toBeVisible();
-    await user.click(await within(from).findByText('What Airhead did'));
-    expect(within(from).getByText('Reminder 1 day before Training')).toBeVisible();
+    const line = await screen.findByText('What Airhead did · 1 Dec');
+    expect(screen.queryByText('Reminder 1 day before Training')).not.toBeVisible();
+    await user.click(line);
+    expect(await screen.findByText('Reminder 1 day before Training')).toBeVisible();
   });
 
   it('Library Unfiled shows the receipt of a capture still waiting', async () => {

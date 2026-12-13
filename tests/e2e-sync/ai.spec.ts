@@ -509,3 +509,65 @@ test('a work capture is filed into Work with its about line, on both devices (Ta
     )
     .toBe(`${work} | Q3 numbers for Anna`);
 });
+
+test('a related link made by sorting shows as Linked on one note and Mentioned in on the other, on both devices (Task 21.7)', async ({
+  browser,
+}) => {
+  const email = `e2e-links-${Date.now()}@example.test`;
+  const a = await (await browser.newContext()).newPage();
+  await signIn(a, email);
+  const b = await (await browser.newContext()).newPage();
+  await signIn(b, email);
+  const user = userIdFor(email);
+
+  // The earlier note.
+  const first = 'Boiler service booked with Pat';
+  await capture(a, first);
+  await sortNow(a);
+  await expect(a.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 60_000 });
+  const firstId = sql(
+    `select id from public.items where user_id = ${lit(user)} and title = ${lit(first)} and deleted_at is null`,
+  );
+  expect(firstId).toMatch(/^[0-9a-f-]{36}$/);
+  // Embedding never runs here (preflight I9): seed its chunk so the related search finds it,
+  // by keyword (every word of the next capture) and by vector.
+  sql(
+    `insert into public.chunks (user_id, item_id, chunk_index, content, content_hash, embedding)
+     values (${lit(user)}, ${lit(firstId)}, 0,
+       'Boiler service booked with Pat; says it needs a new valve', 'e2e',
+       array_fill(0.05::real, array[384])::extensions.vector)`,
+  );
+
+  // The stand-in links a boiler capture to the first related candidate about a boiler.
+  const second = 'Pat says the boiler needs a new valve';
+  await capture(a, second);
+  await sortNow(a);
+  await expect(a.getByText(/^Sorted 1 capture/)).toBeVisible({ timeout: 60_000 });
+  expect(
+    sql(
+      `select count(*) from public.item_links l join public.items i on i.id = l.from_item_id
+        where l.user_id = ${lit(user)} and l.to_item_id = ${lit(firstId)}
+          and i.title = ${lit(second)} and l.deleted_at is null`,
+    ),
+  ).toBe('1');
+
+  // A: the new note lists the first under Linked.
+  await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
+  await a.getByRole('list', { name: 'Items' }).getByText(second, { exact: true }).click();
+  await expect(a.getByRole('list', { name: 'Linked' })).toContainText(first, { timeout: 30_000 });
+
+  // B: the first note lists the new one under Mentioned in, once the link has synced.
+  await expect
+    .poll(
+      async () => {
+        await b.evaluate(() => window.dispatchEvent(new Event('online')));
+        await b.goto(`/library/item/${firstId}`);
+        return (await b.getByRole('list', { name: 'Mentioned in' }).count()) > 0
+          ? b.getByRole('list', { name: 'Mentioned in' }).innerText()
+          : '';
+      },
+      { timeout: 60_000, intervals: [5_000] },
+    )
+    .toContain(second);
+});

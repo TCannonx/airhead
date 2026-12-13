@@ -128,10 +128,11 @@ describe('Questions (Tasks 12.2, 20.4)', () => {
     d.close();
   });
 
-  it('the item shows its open questions, and Today shows a card while any are open', async () => {
+  it('the item shows its open question, and Today shows a card while any are open', async () => {
     const { ev } = await seed();
     renderAt(`/library/item/${ev.id}`);
-    const list = await screen.findByRole('list', { name: 'Questions about this' });
+    // One question at most, under "Airhead asks · optional" (Task 21.7).
+    const list = await screen.findByRole('list', { name: 'Airhead asks' });
     expect(within(list).getByText('Who are the sandwiches for?')).toBeVisible();
     expect(within(list).queryByText(/^From /)).toBeNull();
   });
