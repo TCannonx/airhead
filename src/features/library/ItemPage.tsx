@@ -19,11 +19,17 @@ import {
 import { inWorkshop, leaveWorkshop, sendToWorkshop } from '../../lib/db/workshop';
 import type { Item, ItemType } from '../../lib/schemas/records';
 import { Top3Button } from '../today/Top3Controls';
-import { FollowUpList } from '../suggestions/FollowUps';
 import { PlanPanel } from '../plan/PlanPanel';
 import { ItemPages } from './PagesPage';
 import { SnoozeSheet } from '../plan/SnoozeSheet';
 import { Receipt } from '../capture/Receipt';
+import { Breadcrumb } from '../item/Breadcrumb';
+import { ItemLinks } from '../item/ItemLinks';
+import { ItemProperties } from '../item/ItemProperties';
+import { ItemQuestion } from '../item/ItemQuestion';
+import { FactCard } from './FactCard';
+import { isSecretFact, updateFact } from '../../lib/db/facts';
+import { Toggle } from '../../ui/Toggle';
 import { GroupedList, GroupedListItem, Section } from '../../ui/GroupedList';
 import { Button } from '../../ui/Button';
 import { buttonClasses } from '../../ui/buttonClasses';
@@ -104,17 +110,56 @@ function ItemForm({ item }: { item: Item }) {
   }
 
   const meta = 'text-footnote text-fg-muted';
+  const isFact = item.type === 'fact';
+  const capture = source && !source.deleted_at ? source : null;
   return (
     <Page title={item.title || 'Item'} back={{ to: '/library', label: 'Library' }}>
+      <Breadcrumb folderId={item.folder_id} />
       <div className="space-y-5">
+        {isFact && (
+          <div className="space-y-3">
+            <FactCard fact={item} />
+            <Card>
+              <Toggle
+                label="Secret"
+                hint="Hidden until tapped, and never sent to the AI."
+                checked={isSecretFact(item)}
+                onChange={(secret) => void updateFact(db, item.id, { secret })}
+              />
+            </Card>
+          </div>
+        )}
+        {source !== undefined && <ItemProperties item={item} capture={capture} />}
+        {capture && (
+          <Section title="What you wrote">
+            <GroupedList label="What you wrote">
+              <GroupedListItem>
+                <p className="text-body break-words whitespace-pre-wrap">
+                  {capture.text ?? capture.url}
+                </p>
+              </GroupedListItem>
+            </GroupedList>
+          </Section>
+        )}
+        <ItemQuestion itemId={item.id} />
+        <ItemLinks item={item} />
+        {capture && (
+          <Section title="What Airhead did">
+            <Card>
+              <Receipt capture={capture} fold className="mt-0" />
+            </Card>
+          </Section>
+        )}
         <Card className="space-y-4">
           <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <Select
-            label="Type"
-            value={type}
-            onChange={(e) => setType(e.target.value as ItemType)}
-            options={SORTABLE_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
-          />
+          {!isFact && (
+            <Select
+              label="Type"
+              value={type}
+              onChange={(e) => setType(e.target.value as ItemType)}
+              options={SORTABLE_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+            />
+          )}
           {item.type === 'event' && item.start_at && (
             <p className={meta}>
               When: {eventLabel(item)}
@@ -148,7 +193,14 @@ function ItemForm({ item }: { item: Item }) {
               </a>
             </p>
           )}
-          <TextArea label="Notes" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
+          {!isFact && (
+            <TextArea
+              label="Notes"
+              rows={6}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          )}
         </Card>
         <PlanPanel itemId={item.id} />
         <ItemPages itemId={item.id} />
@@ -165,19 +217,6 @@ function ItemForm({ item }: { item: Item }) {
               )
             }
           />
-        )}
-        <FollowUpList itemId={item.id} title="Questions about this" />
-        {source && !source.deleted_at && (
-          <Section title="What Airhead did">
-            <GroupedList label="From your note">
-              <GroupedListItem>
-                <p className="text-body break-words whitespace-pre-wrap">
-                  {source.text ?? source.url}
-                </p>
-                <Receipt capture={source} />
-              </GroupedListItem>
-            </GroupedList>
-          </Section>
         )}
         <ReadingDetails item={item} />
         <div className="flex flex-wrap gap-2">

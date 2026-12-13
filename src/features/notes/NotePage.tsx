@@ -15,6 +15,10 @@ import InkView from './InkView';
 import MeetingDetails from './MeetingDetails';
 import NoteEditor from './NoteEditor';
 import SummarisePanel from './SummarisePanel';
+import { Breadcrumb } from '../item/Breadcrumb';
+import { ItemLinks } from '../item/ItemLinks';
+import { ItemProperties } from '../item/ItemProperties';
+import { ItemQuestion } from '../item/ItemQuestion';
 import { Button } from '../../ui/Button';
 import { buttonClasses } from '../../ui/buttonClasses';
 import { EmptyState } from '../../ui/EmptyState';
@@ -64,6 +68,7 @@ export default function NotePage() {
       title={item.type === 'meeting' ? 'Meeting notes' : 'Note'}
       back={{ to: '/library', label: 'Library' }}
     >
+      <Breadcrumb folderId={item.folder_id} />
       <input
         aria-label="Title"
         placeholder="Untitled"
@@ -90,6 +95,15 @@ export default function NotePage() {
           </Link>
         )}
       </div>
+      {/* Folded, so the page to write on stays where it was (Task 21.7). */}
+      <details className="mb-4">
+        <summary className="flex min-h-11 cursor-pointer items-center px-1 text-footnote font-medium text-accent">
+          Properties
+        </summary>
+        <div className="mt-2">
+          <ItemProperties item={item} capture={null} />
+        </div>
+      </details>
       {item.type === 'meeting' && <MeetingDetails key={item.id} item={item} />}
       <SummarisePanel item={item} doc={doc} />
       {doc.kind === 'typed' ? (
@@ -115,6 +129,10 @@ export default function NotePage() {
           onSave={(ink) => void saveDoc(db, deviceId ?? '', doc.id, { ...ink })}
         />
       )}
+      <div className="mt-6 space-y-5">
+        <ItemQuestion itemId={item.id} />
+        <ItemLinks item={item} />
+      </div>
     </Page>
   );
 }

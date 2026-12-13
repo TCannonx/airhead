@@ -55,6 +55,10 @@ function Line({ line }: { line: ReceiptLine }) {
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const foldDay = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
+
 /**
  * "What Airhead did" with one capture (Task 12.3): a disclosure under the
  * capture, one line per outcome with the words it came from.
@@ -63,13 +67,21 @@ export function Receipt({
   capture,
   className,
   defaultOpen = false,
+  fold = false,
 }: {
   capture: Capture;
   className?: string;
   /** Starts open, where the receipt is the point of the screen (Library's capture panel). */
   defaultOpen?: boolean;
+  /**
+   * On an item page (Task 21.7): open while the capture is under a day old,
+   * then one line, "What Airhead did · <date>", that opens on a tap.
+   */
+  fold?: boolean;
 }) {
   const db = useDb();
+  // When the page opened: the fold does not flip while it is being read.
+  const [openedAt] = useState(() => Date.now());
   const rows = useLiveQuery(async () => {
     const [items, actions, followUps] = await Promise.all([
       db.items.where('capture_id').equals(capture.id).toArray(),
@@ -80,10 +92,12 @@ export function Receipt({
   }, [db, capture.id]);
   if (!rows) return null;
   const receipt = buildReceipt(capture, rows);
+  const old = fold && openedAt - Date.parse(capture.captured_at) > DAY_MS;
+  const open = defaultOpen || (fold && !old);
   return (
-    <details className={cx('mt-1', className)} open={defaultOpen || undefined}>
+    <details className={cx('mt-1', className)} open={open || undefined}>
       <summary className="cursor-pointer text-footnote font-medium text-accent">
-        What Airhead did
+        {old ? `What Airhead did · ${foldDay(capture.captured_at)}` : 'What Airhead did'}
       </summary>
       {receipt.state === 'waiting' ? (
         <p className="py-1 text-footnote text-fg-muted">{receipt.text}</p>
