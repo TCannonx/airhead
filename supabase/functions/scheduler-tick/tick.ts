@@ -96,6 +96,8 @@ export interface TickStore {
   recurringEvents(userId: string): Promise<RecurringRow[]>;
   leave(userId: string): Promise<LeaveRow[]>;
   workDays(userId: string): Promise<WorkDayRow[]>;
+  /** People with older notes still to file, with their settings.data (Task 21.8). */
+  backfillUsers?(): Promise<{ user_id: string; settings: Record<string, unknown> }[]>;
   /** Pending nudges due by `now` that go in a digest, not alone (Task 15.4). */
   dueDigest?(userId: string, now: string): Promise<Nudge[]>;
   /** Sent plan nudges untouched for 12 hours become 'ignored' (Task 13.8). */
@@ -243,6 +245,8 @@ export interface TickExtras {
   nudgeStats?: (userId: string, localDate: string) => JobResult;
   /** Page summaries (Task 14.5), at 03:30 local. */
   pageSummaries?: (userId: string) => JobResult;
+  /** Filing older notes (Task 21.8): one batch per local hour, as backfill:HH. */
+  backfill?: (userId: string) => JobResult;
 }
 
 /** When the nightly page summaries are refreshed (local time). */
@@ -289,7 +293,11 @@ export const AI_JOBS = [
   'nudge_stats',
   'plan_evening',
   'plan_morning',
+  'backfill',
 ] as const;
+
+/** Whether a job calls the AI: a slot such as "backfill:14" counts as its job. */
+const isAiJob = (name: string) => (AI_JOBS as readonly string[]).includes(name.split(':')[0]!);
 
 /** A Lab (Task 20.1) is on only when settings.data.labs[key] is exactly true. */
 const labOn = (settings: Record<string, unknown>, key: string): boolean =>
@@ -316,7 +324,7 @@ export async function runTick(
     const tz = typeof u.settings.time_zone === 'string' ? u.settings.time_zone : 'Europe/Dublin';
     const notif = readNotif(u.settings);
     const local = localNow(now, tz);
-    const isAi = (name: string) => (AI_JOBS as readonly string[]).includes(name);
+    const isAi = isAiJob;
     const job = async (name: string, at: string) => {
       // One AI job per tick, across all users.
       if (local.hhmm < at || (isAi(name) && report.ai_ran)) return false;
@@ -619,6 +627,32 @@ export async function runTick(
           report.bundled += over.length;
         }
       }
+    }
+  }
+
+  // Filing older notes (Task 21.8): after everyone's own jobs, one batch per
+  // person per local hour, and only while no other AI job ran this tick.
+  if (extras.backfill && store.backfillUsers) {
+    const users = await store.backfillUsers().catch(() => []);
+    for (const u of users) {
+      if (report.ai_ran) break;
+      const tz = typeof u.settings.time_zone === 'string' ? u.settings.time_zone : 'Europe/Dublin';
+      const local = localNow(now, tz);
+      const name = `backfill:${local.hhmm.slice(0, 2)}`;
+      const claimed = await store.claimJob(u.user_id, name, local.date).catch(() => false);
+      if (!claimed) continue;
+      report.ai_ran = true;
+      report.jobs.push('backfill');
+      let failure: string | null = null;
+      try {
+        const out = (await extras.backfill(u.user_id)) as JobOutcome | null | undefined;
+        failure = typeof out?.failure === 'string' && out.failure ? out.failure : null;
+      } catch (e) {
+        failure = e instanceof Error ? e.message : String(e);
+      }
+      await store
+        .finishJob(u.user_id, name, local.date, failure === null, failure ?? undefined)
+        .catch(() => undefined);
     }
   }
   return report;

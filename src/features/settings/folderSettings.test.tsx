@@ -9,6 +9,7 @@ import { LOCAL_USER_ID, localServices } from '../../lib/auth/localAuth';
 import { DataProvider } from '../../lib/db/DataProvider';
 import { openUserDb } from '../../lib/db/db';
 import { createFolder, ensureSeedFolders, seedFolderId } from '../../lib/db/folders';
+import { newItem, save } from '../../lib/db/repository';
 import { AppLockProvider } from '../applock/AppLockProvider';
 
 const U = LOCAL_USER_ID;
@@ -32,6 +33,32 @@ function setup(path: string) {
 beforeEach(async () => {
   localStorage.clear();
   await db().delete();
+});
+
+describe('Filing older notes (Task 21.8)', () => {
+  it('Filing older notes shows how many are left and hides at zero', async () => {
+    const d = db();
+    const old = (title: string, fields = {}) =>
+      save(d, 'items', { ...newItem(U, { type: 'note', title }), meta_status: null, ...fields });
+    const a = await old('Boiler warranty papers');
+    await old('Car tax');
+    // Not counted: already filed, waiting for sorting, a list entry, deleted.
+    await save(d, 'items', {
+      ...newItem(U, { type: 'note', title: 'Filed' }),
+      meta_status: 'confirmed',
+    });
+    await save(d, 'items', newItem(U, { type: 'note', title: 'Waiting' }));
+    await old('Milk', { type: 'list_entry' });
+    await old('Gone', { deleted_at: '2026-12-01T00:00:00.000Z' });
+    setup('/settings/ai');
+    expect(await screen.findByText('Filing older notes: 2 left')).toBeVisible();
+    await d.items.update(a.id, { meta_status: 'confirmed' });
+    expect(await screen.findByText('Filing older notes: 1 left')).toBeVisible();
+    const rest = (await d.items.toArray()).filter((i) => i.meta_status == null && !i.deleted_at);
+    await Promise.all(rest.map((i) => d.items.update(i.id, { meta_status: 'confirmed' })));
+    await waitFor(() => expect(screen.queryByText(/Filing older notes/)).not.toBeInTheDocument());
+    d.close();
+  });
 });
 
 describe('Filing and questions settings (Task 21.6)', () => {

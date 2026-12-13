@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { lit, sql, userIdFor } from './db.ts';
+import { lit, sql, userIdFor, waitForSql } from './db.ts';
 import { openDone, openLibrary, openSuggestions, signIn } from './helpers.ts';
 
 // AI sorting end to end: the app, the real sort-batch Edge Function and the
@@ -571,4 +571,48 @@ test('a related link made by sorting shows as Linked on one note and Mentioned i
       { timeout: 60_000, intervals: [5_000] },
     )
     .toContain(second);
+});
+
+test('an old note is filed by the backfill and shows its folder on the device (Task 21.8)', async ({
+  page,
+}) => {
+  const email = `e2e-backfill-${Date.now()}@example.test`;
+  await signIn(page, email);
+  const user = userIdFor(email);
+  sql(`select public.seed_folders(${lit(user)})`);
+  // A note from before the second brain: never processed (meta_status NULL).
+  const id = crypto.randomUUID();
+  sql(
+    `insert into public.items (id, user_id, type, title, body, status, meta_status, created_at)
+     values (${lit(id)}, ${lit(user)}, 'note', 'Boiler warranty papers', 'In the kitchen drawer',
+             'open', null, now() - interval '400 days')`,
+  );
+  // The stand-in files "Boiler" notes under Home. Another AI job may take a
+  // tick, so up to three ticks.
+  const filed = `select coalesce(meta_status, '') || '|' || coalesce(f.name, '')
+                   from public.items i left join public.folders f on f.id = i.folder_id
+                  where i.id = ${lit(id)}`;
+  for (let tick = 1; ; tick++) {
+    sql('select public.dispatch_scheduler_tick()');
+    try {
+      await waitForSql(filed, 'confirmed|Home', 30_000);
+      break;
+    } catch (e) {
+      if (tick >= 3) throw e;
+    }
+  }
+
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event('online')));
+        await page.goto(`/library/item/${id}`);
+        const props = page.getByRole('list', { name: 'Properties' });
+        await props.waitFor({ timeout: 4_000 }).catch(() => undefined);
+        return (await props.count()) > 0 ? props.innerText() : '';
+      },
+      { timeout: 60_000, intervals: [5_000] },
+    )
+    .toContain('Home');
+  await expect(page.getByText('Suggested by Airhead')).toHaveCount(0);
 });

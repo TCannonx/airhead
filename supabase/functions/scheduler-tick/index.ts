@@ -25,6 +25,7 @@ import { runPageSummaries } from '../page-summary/run.ts';
 import { runTimingPrefs } from '../learning/timing.ts';
 import { supabaseTimingStore } from '../learning/store.ts';
 import { supabasePageSummaryStore } from '../page-summary/store.ts';
+import { runBackfill } from '../sort-batch/backfill.ts';
 
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const db = createClient(Deno.env.get('SUPABASE_URL') ?? '', SERVICE_KEY, {
@@ -32,6 +33,14 @@ const db = createClient(Deno.env.get('SUPABASE_URL') ?? '', SERVICE_KEY, {
 });
 
 const store: TickStore = {
+  // People with older notes still to file (Task 21.8), whether or not they get notifications.
+  async backfillUsers() {
+    const { data, error } = await db.rpc('backfill_users');
+    if (error) throw new Error(`backfill users: ${error.message}`);
+    return ((data ?? []) as { user_id: string; settings: Record<string, unknown> | null }[]).map(
+      (r) => ({ user_id: r.user_id, settings: r.settings ?? {} }),
+    );
+  },
   async users() {
     const { data: devices } = await db
       .from('devices')
@@ -419,6 +428,17 @@ function tickNow(pusher: Pusher) {
             usage: supabaseUsageStore(db),
           },
           { notify: true },
+        ),
+      // Filing older notes (Task 21.8), with the same deps as sorting.
+      backfill: (userId) =>
+        runBackfill(
+          {
+            db,
+            ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
+            store: supabaseUsageStore(db),
+            embed: gteSmall,
+          },
+          userId,
         ),
       // Scout (Task 8.11): its own AI job after the review, so the two never share a tick.
       scout: async (userId) => {

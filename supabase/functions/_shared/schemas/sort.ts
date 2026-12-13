@@ -154,6 +154,18 @@ export const SortMeta = z.object({
 });
 export type SortMetaT = z.infer<typeof SortMeta>;
 
+/** The backfill's answer (Task 21.8): metadata for older notes, one result per note. */
+export const BackfillResult = z.object({
+  results: z.array(
+    z.object({
+      item_id: z.string(),
+      meta: SortMeta,
+      topics: z.array(z.string()),
+      mentions: z.array(z.object({ kind: z.enum(['person', 'project']), name: z.string() })),
+    }),
+  ),
+});
+
 /** Results for notes (Task 11.0) carry capture_id "note:<item id>"; no extra schema field. */
 export const NOTE_PREFIX = 'note:';
 

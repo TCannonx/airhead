@@ -61,7 +61,9 @@ import monthFixture from '../../../tests/fixtures/ai/month-digest.json' with { t
 import { runMonthDigests } from '../day-digest/month.ts';
 import dayFixture from '../../../tests/fixtures/ai/day-digest.json' with { type: 'json' };
 import { runDayDigests, type DaySource } from '../day-digest/run.ts';
-import { readAction, SortResult } from './schemas/sort.ts';
+import { BackfillResult, readAction, SortResult } from './schemas/sort.ts';
+import { BACKFILL_SYSTEM, buildBackfillMessage } from './prompts/backfill.v1.ts';
+import { planBackfill } from '../sort-batch/backfill.ts';
 
 const rows: { ok: boolean; error_code: string | null }[] = [];
 const store: UsageStore = {
@@ -928,6 +930,7 @@ Deno.test('every saved answer fits the schema its function sends', () => {
     link_enrich: LinkEnrichment,
     topic_collate: TopicResult,
     timing_pref: TimingFact,
+    backfill_meta: BackfillResult,
   };
   // The check itself catches drift: a missing field or a wrong type.
   const askJson = (zodOutputFormat(AskResult) as unknown as { schema: unknown }).schema;
@@ -952,5 +955,58 @@ Deno.test('a prompt the stand-in does not know is refused, not answered', async 
       { ...request(AskResult, 'You do something new.', 'x'), task: 'new_task' },
     );
     assertEquals([r.ok, rows.at(-1)?.error_code], [false, 'api_error']);
+  });
+});
+
+Deno.test('backfill: the real request is accepted and unknown ids are dropped', async () => {
+  await withMock(async (url) => {
+    Deno.env.set('ANTHROPIC_BASE_URL', url);
+    try {
+      const HOME = '11111111-1111-4111-8111-111111111111';
+      const note = {
+        id: 'a1a1a1a1-0000-4000-8000-000000000001',
+        type: 'note',
+        title: 'Boiler warranty papers',
+        text: 'In the drawer',
+        created_at: '2026-01-02T09:00:00.000Z',
+      };
+      const r = await callAI(
+        { client: anthropicClient('test-key'), store },
+        {
+          ...request(
+            BackfillResult,
+            BACKFILL_SYSTEM,
+            buildBackfillMessage({
+              now: new Date().toISOString(),
+              timeZone: 'Europe/Dublin',
+              folders: ['Home', 'Work'],
+              items: [{ ...note, related: [] }],
+            }),
+          ),
+          task: 'backfill_meta',
+          effort: 'low',
+          background: true,
+        },
+      );
+      assert(r.ok, `backfill call failed: ${JSON.stringify(r)}`);
+      // The stand-in also answers for a note that was never sent.
+      assertEquals(r.data.results.length, 2);
+      const plan = planBackfill([note], r.data, {
+        folders: [
+          { id: HOME, name: 'Home', parent_id: null },
+          { id: '22222222-2222-4222-8222-222222222222', name: 'Work', parent_id: null },
+        ],
+        smartNames: [],
+        filing: { enabled: true, new_folders: 'ask' },
+        related: new Map(),
+        now: new Date(),
+      });
+      assertEquals(
+        plan.meta_updates.map((m) => [m.item_id, m.folder_id, m.meta_status]),
+        [[note.id, HOME, 'confirmed']],
+      );
+    } finally {
+      Deno.env.delete('ANTHROPIC_BASE_URL');
+    }
   });
 });

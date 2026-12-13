@@ -21,6 +21,20 @@ export default function FilingSettings() {
     async () => ({ data: (await db.settings.get(userId))?.data ?? {} }),
     [db, userId],
   );
+  // Older notes the server has not filed yet (Task 21.8): the backfill's own rule.
+  const older = useLiveQuery(
+    () =>
+      db.items
+        .filter(
+          (i) =>
+            i.meta_status == null &&
+            !i.deleted_at &&
+            i.type !== 'list_entry' &&
+            (i.status === 'open' || i.status === 'done'),
+        )
+        .count(),
+    [db],
+  );
   const [capText, setCapText] = useState<string | null>(null);
   if (!row) return null;
   const filing = readFiling(row.data);
@@ -59,6 +73,9 @@ export default function FilingSettings() {
               ]}
             />
           </div>
+          {!!older && (
+            <p className="text-footnote text-fg-muted">Filing older notes: {older} left</p>
+          )}
         </div>
       </PanelSection>
       <PanelSection title="Structure and questions">
