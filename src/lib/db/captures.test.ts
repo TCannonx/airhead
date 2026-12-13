@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCapture, isSimpleCapture } from './captures';
 import { undoInstantEvent } from './events';
+import { answerFollowUp } from './followUps';
+import { baseRecord, save } from './repository';
 import { openUserDb, type AirheadDb } from './db';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -165,5 +167,149 @@ describe('every link, wherever it is (Task 16.1)', () => {
     const reading = await db.items.where('type').equals('reading').toArray();
     expect(reading).toHaveLength(1);
     expect(reading[0]?.data.captures).toEqual([first.capture.id, second.capture.id]);
+  });
+});
+
+describe('secret facts (Task 21.3)', () => {
+  it('a door code capture saves a secret fact and keeps only the label', async () => {
+    const { capture, fact, event, ruleItem } = await createCapture(db, USER, {
+      text: 'door code 4821#',
+    });
+    expect(capture.text).toBe('Door code');
+    expect(capture.status).toBe('unsorted');
+    expect(capture.payload.fact_item_id).toBe(fact?.id);
+    expect(JSON.stringify(capture)).not.toContain('4821');
+    // The stored capture row (what syncs and what sorting reads) has no value either.
+    expect(JSON.stringify(await db.captures.get(capture.id))).not.toContain('4821');
+    expect(event).toBeNull();
+    expect(ruleItem).toBeNull();
+    expect(fact).toMatchObject({
+      type: 'fact',
+      title: 'Door code',
+      capture_id: capture.id,
+      body: null,
+      data: { value: '4821#', secret: true, uses: 0 },
+      meta_status: 'pending',
+    });
+  });
+
+  it('the fact is there offline at once', async () => {
+    // Offline: the network is gone and any request would throw.
+    const fetchSpy = vi.fn(() => Promise.reject(new Error('offline')));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const { fact } = await createCapture(db, USER, { text: 'wifi pw: Blue-Fox-77' });
+      // Read straight back from the device database, with no network call made.
+      const stored = await db.items.get(fact?.id ?? '');
+      expect(stored).toMatchObject({
+        type: 'fact',
+        title: 'Wifi pw',
+        data: { value: 'Blue-Fox-77', secret: true, uses: 0 },
+      });
+      expect(await db.items.where('type').equals('fact').count()).toBe(1);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a photo caption or a shared link with a secret keeps its words, the value masked', async () => {
+    const photo = await createCapture(db, USER, {
+      text: 'door code 4821#',
+      photo: new Blob(['jpegbytes'], { type: 'image/jpeg' }),
+    });
+    expect(photo.capture.kind).toBe('image');
+    expect(photo.capture.text).toBe('door code •••');
+    expect(photo.capture.payload.fact_item_id).toBe(photo.fact?.id);
+    expect(photo.fact).toMatchObject({
+      type: 'fact',
+      title: 'Door code',
+      data: { value: '4821#', secret: true, uses: 0 },
+    });
+
+    const shared = await createCapture(db, USER, {
+      text: 'wifi pw: Blue-Fox-77',
+      url: 'https://router.example/setup',
+    });
+    expect(shared.capture.text).toBe('wifi pw: •••');
+    expect(shared.capture.url).toBe('https://router.example/setup');
+    expect(shared.fact?.data).toEqual({ value: 'Blue-Fox-77', secret: true, uses: 0 });
+
+    // No stored capture, and no other item (the reading item), holds a value.
+    const rest = [
+      ...(await db.captures.toArray()),
+      ...(await db.items.where('type').notEqual('fact').toArray()),
+    ];
+    expect(JSON.stringify(rest)).not.toContain('4821');
+    expect(JSON.stringify(rest)).not.toContain('Blue-Fox-77');
+  });
+
+  it('an ordinary note is never a secret fact', async () => {
+    const plain = await createCapture(db, USER, { text: 'call John about the door code tomorrow' });
+    expect(plain.fact).toBeNull();
+    expect(plain.capture.text).toBe('call John about the door code tomorrow');
+    // A link where the value would be is not a secret.
+    const linked = await createCapture(db, USER, {
+      text: 'door code https://a.example/x1',
+    });
+    expect(linked.fact).toBeNull();
+    expect(await db.items.where('type').equals('fact').count()).toBe(0);
+  });
+
+  it('a secret answer to a question is kept as a fact, the answer holds the label', async () => {
+    const q = await save(db, 'follow_ups', {
+      ...baseRecord(USER),
+      capture_id: null,
+      note_id: null,
+      item_id: null,
+      question: 'What is the code?',
+      options: [],
+      status: 'open',
+      answer: null,
+      round: 1,
+    });
+    const capture = await answerFollowUp(db, USER, q.id, 'gate code 7788#');
+    expect(capture?.text).toBe('Gate code');
+    expect((await db.follow_ups.get(q.id))?.answer).toBe('Gate code');
+    const fact = await db.items.get(String(capture?.payload.fact_item_id));
+    expect(fact?.data).toEqual({ value: '7788#', secret: true, uses: 0 });
+    expect(JSON.stringify([capture, await db.follow_ups.get(q.id)])).not.toContain('7788');
+  });
+});
+
+describe('secret facts in several lines (Task 21.3, fix round 3)', () => {
+  it('a typed capture of several lines keeps its words, the value masked', async () => {
+    const out = await createCapture(db, USER, { text: 'buy milk\ndoor code 4821#' });
+    expect(out.capture.text).toBe('buy milk\ndoor code •••');
+    expect(out.capture.payload.fact_item_id).toBe(out.fact?.id);
+    expect(out.fact).toMatchObject({
+      type: 'fact',
+      title: 'Door code',
+      data: { value: '4821#', secret: true, uses: 0 },
+    });
+    const rest = [
+      ...(await db.captures.toArray()),
+      ...(await db.items.where('type').notEqual('fact').toArray()),
+    ];
+    expect(JSON.stringify(rest)).not.toContain('4821');
+  });
+
+  it('an answer of several lines keeps its words, the value masked', async () => {
+    const q = await save(db, 'follow_ups', {
+      ...baseRecord(USER),
+      capture_id: null,
+      item_id: null,
+      note_id: null,
+      question: 'Anything else for the visit?',
+      options: [],
+      status: 'open',
+      answer: null,
+      round: 1,
+    });
+    const capture = await answerFollowUp(db, USER, q.id, 'bring the keys\ngate code 7788#');
+    expect(capture?.text).toBe('bring the keys\ngate code •••');
+    const fact = await db.items.get(String(capture?.payload.fact_item_id));
+    expect(fact?.data.value).toBe('7788#');
+    expect(JSON.stringify([capture, await db.follow_ups.get(q.id)])).not.toContain('7788');
   });
 });

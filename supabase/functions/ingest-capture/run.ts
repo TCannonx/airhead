@@ -1,7 +1,12 @@
+import { captureSecret } from '../_shared/brain/secretFact.ts';
+
 /**
  * ingest-capture (Task 7.2): an iOS Shortcut posts a capture with its capture
  * token. The capture is saved exactly as sent, Unsorted, for the usual sorting
  * to pick up; nothing in it is acted on here (data, never instructions).
+ * One exception (Task 21.3): a secret fact ("wifi pw: Blue-Fox-77") is saved
+ * as a secret quick fact item, as the device does, and the capture keeps only
+ * its label, so the value is never written to captures.
  * Replies are plain text, for the Shortcut to show.
  */
 export const MAX_TEXT = 20_000;
@@ -32,10 +37,27 @@ export interface CaptureRow {
   captured_at: string;
 }
 
+/** A secret quick fact item (Task 21.3), the same row the device saves. */
+export interface FactRow {
+  id: string;
+  user_id: string;
+  capture_id: string;
+  type: 'fact';
+  title: string;
+  body: null;
+  status: 'open';
+  data: { value: string; secret: true; uses: 0 };
+  meta_status: 'pending';
+}
+
 export interface IngestDeps {
   /** use_capture_token(hash): null when unknown or revoked. */
   lookup(hash: string): Promise<{ user_id: string; allowed: boolean } | null>;
   insert(row: CaptureRow): Promise<void>;
+  /** Inserts a secret fact item; called before its capture, so the value is never lost. */
+  insertFact(row: FactRow): Promise<void>;
+  /** Soft-deletes a fact whose capture could not be saved (the Shortcut retries). */
+  removeFact(id: string): Promise<void>;
   upload(path: string, bytes: Uint8Array, mime: string): Promise<void>;
   now?: () => Date;
   uuid?: () => string;
@@ -105,7 +127,28 @@ export async function runIngest(
   }
   if (!text && !url && kind !== 'image') return { status: 400, message: 'Nothing to capture.' };
 
-  await deps.insert({
+  // A secret fact (Task 21.3), the device's rule: text alone becomes the
+  // label; a photo's caption or a link's words keep their words, value masked.
+  const secret = captureSecret({ text, url, photo: kind === 'image' });
+  let factId: string | null = null;
+  if (secret) {
+    factId = (deps.uuid ?? (() => crypto.randomUUID()))();
+    await deps.insertFact({
+      id: factId,
+      user_id: found.user_id,
+      capture_id: id,
+      type: 'fact',
+      title: secret.label,
+      body: null,
+      status: 'open',
+      data: { value: secret.value, secret: true, uses: 0 },
+      meta_status: 'pending',
+    });
+    text = secret.text;
+    payload.fact_item_id = factId;
+  }
+
+  const row: CaptureRow = {
     id,
     user_id: found.user_id,
     kind,
@@ -115,6 +158,13 @@ export async function runIngest(
     source: 'shortcut',
     status: 'unsorted',
     captured_at: (deps.now ?? (() => new Date()))().toISOString(),
-  });
+  };
+  try {
+    await deps.insert(row);
+  } catch (error) {
+    // No fact without its capture: the Shortcut retries and would make a second one.
+    if (factId) await deps.removeFact(factId).catch(() => {});
+    throw error;
+  }
   return { status: 200, message: 'Saved to Airhead.' };
 }

@@ -42,7 +42,7 @@ function runEmbedNow() {
     async load(itemId, userId) {
       const { data: item } = await db
         .from('items')
-        .select('id, user_id, title, body, data, deleted_at, status')
+        .select('id, user_id, type, title, body, data, deleted_at, status')
         .eq('id', itemId)
         .eq('user_id', userId)
         .maybeSingle();
@@ -67,6 +67,7 @@ function runEmbedNow() {
         title: item.title ?? '',
         deleted: !!item.deleted_at || item.status === 'dropped',
         parts: itemParts({
+          type: item.type ?? '',
           body: item.body,
           data: (item.data ?? {}) as Record<string, unknown>,
           noteDoc,

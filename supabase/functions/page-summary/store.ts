@@ -25,6 +25,8 @@ export function supabasePageSummaryStore(db: SupabaseClient, userId: string): Pa
         .from('items')
         .select('id, type, title, body, data, start_at, due_at, created_at, updated_at')
         .in('id', ids)
+        // A quick fact never goes into a page summary (Task 21.3, I1).
+        .neq('type', 'fact')
         .is('deleted_at', null)
         .order('updated_at', { ascending: false })
         .limit(40);

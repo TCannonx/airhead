@@ -5,7 +5,7 @@ import { anthropicClient } from '../_shared/anthropic.ts';
 import { supabaseUsageStore } from '../_shared/usageStore.ts';
 import { gteSmall } from '../_shared/embed.ts';
 import { matchTopics } from '../_shared/topics.ts';
-import { enrichLink } from './enrich.ts';
+import { enrichLink, linkNote } from './enrich.ts';
 import { linkInfoFor } from './extract.ts';
 import { handleReadLink } from './handler.ts';
 import { safeFetch } from './safeFetch.ts';
@@ -94,10 +94,7 @@ Deno.serve((req) =>
         .select('text')
         .eq('id', capture.id)
         .maybeSingle();
-      const note = String(cap?.text ?? '')
-        .replace(/https?:\/\/\S+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const note = linkNote(cap?.text as string | null | undefined);
       const deps = {
         ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
         usage: supabaseUsageStore(db),

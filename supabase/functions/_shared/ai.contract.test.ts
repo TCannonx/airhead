@@ -191,6 +191,46 @@ Deno.test(
   },
 );
 
+Deno.test(
+  'sorting a hidden quick fact: the stand-in reads fact="true" and returns meta only (Task 21.3)',
+  async () => {
+    await withMock(async (url) => {
+      Deno.env.set('ANTHROPIC_BASE_URL', url);
+      try {
+        const message = buildSortMessage(
+          {
+            now: new Date().toISOString(),
+            timeZone: 'Europe/Dublin',
+            topics: [],
+            lists: [],
+            ideas: [],
+            corrections: [],
+            candidates: [],
+            folders: ['Home', 'Work'],
+          },
+          [
+            { id: 'c1', text: 'Work: door code', url: null, fact: true },
+            { id: 'c2', text: 'buy milk', url: null },
+          ],
+        );
+        assert(message.includes('<capture id="c1" fact="true">'), message);
+        const r = await callAI(
+          { client: anthropicClient('test-key'), store },
+          request(SortResult, SORT_BATCH_SYSTEM, message),
+        );
+        assert(r.ok, `sorting call failed: ${JSON.stringify(r)}`);
+        const [fact, milk] = r.data.results;
+        assertEquals([fact!.capture_id, fact!.items, fact!.follow_ups], ['c1', [], []]);
+        assertEquals(fact!.meta.folder, 'Work');
+        assertEquals(milk!.capture_id, 'c2');
+        assert(milk!.items.length > 0);
+      } finally {
+        Deno.env.delete('ANTHROPIC_BASE_URL');
+      }
+    });
+  },
+);
+
 Deno.test('a schema the real API would refuse fails here too', async () => {
   await withMock(async (url) => {
     Deno.env.set('ANTHROPIC_BASE_URL', url);

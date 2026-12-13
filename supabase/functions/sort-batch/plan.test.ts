@@ -491,3 +491,103 @@ Deno.test('birthdays and anniversaries repeat yearly even when the model leaves 
   assertEquals(yearlyByNature('task', 'Buy birthday card'), null);
   assertEquals(yearlyByNature('event', 'Dentist'), null);
 });
+
+// Task 21.3: quick facts whose value is hidden.
+const factResult = (capture_id: string, folder = 'Home'): SortAnswer['results'][number] => ({
+  capture_id,
+  items: [
+    {
+      type: 'note',
+      title: 'Door code',
+      body: 'made up by the model',
+      start_at: null,
+      end_at: null,
+      all_day: false,
+      due_at: null,
+      rrule: null,
+      list_name: null,
+      topics: [],
+      confidence: 0.9,
+      suggest_workshop: false,
+      related_idea_title: null,
+      quote: '',
+      steps: [],
+      mentions: [{ kind: 'person', name: 'Niamh' }],
+    },
+  ],
+  actions: [],
+  leftover: 'Door code',
+  follow_ups: [{ question: 'Which door?', options: [], about_item: 0 }],
+  proposed_facts: [{ text: 'Has a door', category: 'everyday' }],
+  link_summary: null,
+  meta: { folder, new_folder: '', about: '', occurred_at: '', related: [] },
+});
+const HOME = 'f0000000-0000-4000-8000-0000000000e1';
+
+Deno.test('a capture with fact_item_id makes no new items and files the fact', () => {
+  const p = planSort(
+    [C1],
+    { results: [factResult(C1)] },
+    {
+      ...ctx,
+      folders: [{ id: HOME, name: 'Home', parent_id: null }],
+      factItems: new Map([[C1, 'fact-1']]),
+      texts: new Map([[C1, 'Door code']]),
+    },
+  );
+  assertEquals(p.items, []);
+  assertEquals(p.workshop, []);
+  assertEquals(p.follow_ups, []);
+  assertEquals(p.facts, []);
+  assertEquals(p.captures, [{ id: C1, status: 'sorted' }]);
+  assertEquals(
+    p.meta_updates.map((m) => [m.item_id, m.folder_id, m.mentions]),
+    [['fact-1', HOME, []]],
+  );
+});
+
+Deno.test('a guarded secret becomes one fact item whose value comes from code', () => {
+  const p = planSort(
+    [C1],
+    { results: [factResult(C1)] },
+    {
+      ...ctx,
+      folders: [{ id: HOME, name: 'Home', parent_id: null }],
+      secrets: new Map([[C1, { label: 'Wifi pw', value: 'Blue-Fox-77' }]]),
+      texts: new Map([[C1, 'Wifi pw']]),
+    },
+  );
+  assertEquals(p.items.length, 1);
+  const fact = p.items[0]!;
+  assertEquals([fact.type, fact.title, fact.body, fact.capture_id], ['fact', 'Wifi pw', null, C1]);
+  assertEquals(fact.data, { value: 'Blue-Fox-77', secret: true, uses: 0 });
+  assertEquals([fact.folder_id, fact.meta_status], [HOME, 'proposed']);
+  assertEquals(p.captures, [{ id: C1, status: 'sorted', text: 'Wifi pw', fact_item_id: fact.id }]);
+  assertEquals(p.follow_ups, []);
+  assertEquals(p.workshop, []);
+  // Skipped by the model: still kept as its fact, never as a Workshop note.
+  const skipped = planSort(
+    [C1],
+    { results: [] },
+    {
+      ...ctx,
+      secrets: new Map([[C1, { label: 'Wifi pw', value: 'Blue-Fox-77' }]]),
+      texts: new Map([[C1, 'Wifi pw']]),
+    },
+  );
+  assertEquals(
+    skipped.items.map((i) => [i.type, i.data.value]),
+    [['fact', 'Blue-Fox-77']],
+  );
+  assertEquals(skipped.workshop, []);
+});
+
+Deno.test('a fact the model makes that reads as a secret is kept secret, with no mentions', () => {
+  const r = factResult(C1, '');
+  r.items[0] = { ...r.items[0]!, type: 'fact', title: 'Alarm PIN', body: '9921' };
+  r.follow_ups = [];
+  const p = planSort([C1], { results: [r] }, ctx);
+  assertEquals(p.items[0]!.data, { value: '9921', secret: true, uses: 0 });
+  r.items[0] = { ...r.items[0]!, title: 'Bin day', body: 'Tuesday' };
+  assertEquals(planSort([C1], { results: [r] }, ctx).items[0]!.data.secret, false);
+});

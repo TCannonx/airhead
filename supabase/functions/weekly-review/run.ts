@@ -6,6 +6,7 @@ import {
   type FactIn,
   type PlannerWeek,
   type Proposal,
+  redactCandidate,
 } from './review.ts';
 
 /** Database access for one weekly review (a fake in tests, Supabase in production). */
@@ -57,7 +58,8 @@ export async function runWeeklyReview(
   const [week, past, candidates, facts, planner] = await Promise.all([
     store.digest(userId, weekStart),
     store.pastDigests(userId, weekStart, 4),
-    store.candidates(userId),
+    // A stale capture's title never carries a secret into the review (Task 21.3).
+    store.candidates(userId).then((list) => list.map(redactCandidate)),
     store.facts(userId),
     store.planner ? store.planner(userId, weekStart).catch(() => null) : Promise.resolve(null),
   ]);

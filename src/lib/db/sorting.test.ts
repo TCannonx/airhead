@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createCapture } from './captures';
 import { openUserDb, type AirheadDb } from './db';
-import { baseRecord, newItem, save, softDelete } from './repository';
+import { baseRecord, newCapture, newItem, save, softDelete } from './repository';
 import { changeItemType, filterLibrary, sortCaptureAs, trashItems, TRASH_DAYS } from './sorting';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -29,6 +29,44 @@ describe('manual sorting', () => {
       from_value: { status: 'unsorted' },
       to_value: { type: 'task' },
     });
+  });
+
+  it('a capture holding a secret becomes a secret fact, never an item titled with it', async () => {
+    const capture = await save(db, 'captures', newCapture(USER, { text: 'wifi pw: Blue-Fox-77' }));
+    const item = await sortCaptureAs(db, USER, capture.id, 'note');
+    expect(item).toMatchObject({
+      type: 'fact',
+      title: 'Wifi pw',
+      data: { value: 'Blue-Fox-77', secret: true, uses: 0 },
+    });
+    const after = await db.captures.get(capture.id);
+    expect(after).toMatchObject({ text: 'Wifi pw', status: 'sorted' });
+    expect(after?.payload.fact_item_id).toBe(item?.id);
+    const rest = [
+      after,
+      ...(await db.corrections.toArray()),
+      ...(await db.items.where('type').notEqual('fact').toArray()),
+    ];
+    expect(JSON.stringify(rest)).not.toContain('Blue-Fox-77');
+  });
+
+  it('Sort as on a link holding a secret masks the value and sorts it as asked', async () => {
+    const capture = await save(
+      db,
+      'captures',
+      newCapture(USER, {
+        kind: 'link',
+        text: 'wifi pw: Blue-Fox-77',
+        url: 'https://router.example',
+      }),
+    );
+    const item = await sortCaptureAs(db, USER, capture.id, 'note');
+    expect(item).toMatchObject({ type: 'note', title: 'Wifi pw: •••' });
+    const after = await db.captures.get(capture.id);
+    expect(after?.text).toBe('wifi pw: •••');
+    const fact = await db.items.get(String(after?.payload.fact_item_id));
+    expect(fact?.data.value).toBe('Blue-Fox-77');
+    expect(JSON.stringify([after, item])).not.toContain('Blue-Fox-77');
   });
 
   it('changing an item type records the correction and keeps everything else', async () => {
@@ -113,5 +151,22 @@ describe('trash', () => {
     await save(db, 'items', newItem(USER, { type: 'note', title: 'live' }));
     const trash = trashItems(await db.items.toArray(), new Date(now));
     expect(trash.map((i) => i.id)).toEqual([recent.id]);
+  });
+});
+
+describe('Sort as with a secret in several lines (Task 21.3, fix round 3)', () => {
+  it('masks the value in the capture and never puts it in the item', async () => {
+    const capture = await save(
+      db,
+      'captures',
+      newCapture(USER, { kind: 'text', text: 'buy milk\ndoor code 4821#' }),
+    );
+    const item = await sortCaptureAs(db, USER, capture.id, 'note');
+    expect(item?.type).toBe('note');
+    const after = await db.captures.get(capture.id);
+    expect(after?.text).toBe('buy milk\ndoor code •••');
+    const fact = await db.items.get(String(after?.payload.fact_item_id));
+    expect(fact?.data.value).toBe('4821#');
+    expect(JSON.stringify([after, item])).not.toContain('4821');
   });
 });

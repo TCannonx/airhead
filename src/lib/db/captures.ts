@@ -1,3 +1,4 @@
+import { captureSecret } from '../brain/secretFact';
 import { queueFile } from '../files/upload';
 import { parseLeave } from '../leave/parse';
 import { analyseCapture, DEFAULT_TIME_ZONE } from '../rules';
@@ -50,6 +51,8 @@ export interface CaptureResult {
   event: Item | null;
   /** Item a learned rule sorted the capture into (instant, offline, no AI). */
   ruleItem: Item | null;
+  /** A secret quick fact ("door code 4821#") saved from the capture (Task 21.3). */
+  fact: Item | null;
 }
 
 /**
@@ -57,7 +60,9 @@ export interface CaptureResult {
  * free rules: a link becomes a reading item; a confident date becomes a
  * Personal event straight away (undoable); a fuzzy date becomes a suggestion.
  * Photos are kept on the device and queued for upload. The capture's own text
- * is never altered.
+ * is never altered, with one exception (Task 21.3): a secret fact ("door code
+ * 4821#") is saved as a quick fact item at once, and the capture keeps only
+ * its label, so the value never reaches sorting, the AI or the search index.
  */
 export async function createCapture(
   db: AirheadDb,
@@ -65,7 +70,13 @@ export async function createCapture(
   input: CaptureInput,
   options: { now?: Date } = {},
 ): Promise<CaptureResult> {
-  const text = input.text?.trim() || null;
+  const typed = input.text?.trim() || null;
+  // A secret fact (Task 21.3). Text alone: the capture is the fact and keeps
+  // only its label. A photo's caption or a link's words: the capture is saved
+  // as usual, with the value masked, and the fact is saved beside it.
+  const secret = captureSecret({ text: typed, url: input.url, photo: !!input.photo });
+  if (secret && !secret.masked) return saveSecretFact(db, userId, secret);
+  const text = secret ? secret.text : typed;
   // "AL 14–18 July": a leave booking to propose, not an event (Task 4.6).
   const leave =
     text && !input.url ? parseLeave(text, options.now ?? new Date(), DEFAULT_TIME_ZONE) : null;
@@ -127,7 +138,15 @@ export async function createCapture(
       files: [{ id: file.id, path: file.path, mime: file.mime, size: file.size }],
     };
   }
-  const saved = await save(db, 'captures', capture);
+  const maskedFact = secret ? newSecretFact(userId, secret, capture.id) : null;
+  if (maskedFact) capture.payload = { ...capture.payload, fact_item_id: maskedFact.id };
+  const saved = maskedFact
+    ? await db.transaction('rw', db.captures, db.items, db.outbox, async () => {
+        const c = await save(db, 'captures', capture);
+        await save(db, 'items', maskedFact);
+        return c;
+      })
+    : await save(db, 'captures', capture);
 
   if (urls.length) {
     const reading = await db.items
@@ -167,7 +186,52 @@ export async function createCapture(
     ruleItem = await save(db, 'items', ruleItemFor(rule, userId, saved.id, text));
     await update(db, 'learned_rules', rule.id, { hits: rule.hits + 1 });
   }
-  return { capture: saved, event, ruleItem };
+  return {
+    capture: saved,
+    event,
+    ruleItem,
+    fact: maskedFact ? ((await db.items.get(maskedFact.id)) ?? null) : null,
+  };
+}
+
+/**
+ * Saves a secret fact (Task 21.3): the fact item holds the value in
+ * data.value; the capture keeps only the label (text = label,
+ * payload.fact_item_id) and waits for sorting, which sees the label alone and
+ * may file the fact. Both are local writes, so the fact is there offline.
+ */
+async function saveSecretFact(
+  db: AirheadDb,
+  userId: string,
+  secret: { label: string; value: string },
+): Promise<CaptureResult> {
+  const capture = newCapture(userId, { text: secret.label, kind: 'text' });
+  const fact = newSecretFact(userId, secret, capture.id);
+  capture.payload = { ...capture.payload, fact_item_id: fact.id };
+  // One local transaction: never a capture pointing at a fact that was not saved.
+  return db.transaction('rw', db.captures, db.items, db.outbox, async () => {
+    const saved = await save(db, 'captures', capture);
+    const item = await save(db, 'items', fact);
+    return { capture: saved, event: null, ruleItem: null, fact: item };
+  });
+}
+
+/**
+ * A secret quick fact item (Task 21.3): title = label, the value only in
+ * data.value, pending metadata. Used for captures, answers and "Sort as".
+ */
+export function newSecretFact(
+  userId: string,
+  secret: { label: string; value: string },
+  captureId: string | null,
+): Item {
+  return newItem(userId, {
+    type: 'fact',
+    title: secret.label,
+    capture_id: captureId,
+    data: { value: secret.value, secret: true, uses: 0 },
+    meta_status: 'pending',
+  });
 }
 
 export const WORKSHOP_CHIP = 'Sent to Workshop';

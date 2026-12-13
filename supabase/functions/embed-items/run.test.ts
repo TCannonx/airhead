@@ -92,6 +92,7 @@ Deno.test('deleted or missing items lose their chunks', async () => {
 Deno.test('item text covers notes, summaries, transcriptions and drafts', () => {
   assertEquals(htmlText('<h1>Plan</h1><p>Buy &amp; fit</p>'), 'Plan\nBuy & fit');
   const parts = itemParts({
+    type: 'note',
     body: 'body text',
     data: {
       summary: {
@@ -122,6 +123,7 @@ Deno.test('item text covers notes, summaries, transcriptions and drafts', () => 
   ]);
   assertEquals(
     itemParts({
+      type: 'reading',
       body: null,
       data: { summary: 'A reading summary', key_points: ['one'] },
       noteDoc: { kind: 'ink', doc: { pages: [{ texts: [{ text: 'box' }] }] } },
@@ -142,4 +144,71 @@ Deno.test('waiting memory facts are embedded too', async () => {
   assertEquals((await runEmbed(d)).facts, 1);
   assertEquals(stored, ['f1:384']);
   assertEquals(embedded, ['Cycles to work']);
+});
+
+// Task 21.3: a secret fact is indexed by its label only.
+const factText = (
+  id: string,
+  title: string,
+  data: Record<string, unknown>,
+  body: string | null = null,
+): ItemText => ({
+  id,
+  user_id: USER,
+  title,
+  deleted: false,
+  parts: itemParts({ type: 'fact', body, data, noteDoc: null, draft: null }),
+});
+
+Deno.test('a secret fact is embedded by its label only', async () => {
+  const items: Record<string, ItemText | null> = {
+    f1: factText(
+      'f1',
+      'Door code',
+      { value: '4821#', secret: true, uses: 0, summary: 'door code 4821#' },
+      // Even a body the trigger has not cleared yet is never read.
+      '4821#',
+    ),
+  };
+  const { d, store, embedded } = fake(items, ['f1']);
+  await runEmbed(d);
+  assertEquals(
+    [...store.values()].map((c) => c.content),
+    ['Door code'],
+  );
+  assertEquals(embedded, ['Door code']);
+  assertEquals(JSON.stringify([...store.values()]).includes('4821'), false);
+});
+
+Deno.test("a non-secret fact's value is searchable", async () => {
+  const items: Record<string, ItemText | null> = {
+    f1: factText('f1', 'Bin day', { value: 'Tuesday', secret: false, uses: 0 }),
+  };
+  const { d, store } = fake(items, ['f1']);
+  await runEmbed(d);
+  assertEquals(
+    [...store.values()].map((c) => c.content),
+    ['Bin day\nTuesday'],
+  );
+});
+
+Deno.test('a fact marked secret is re-embedded by label only', async () => {
+  const items: Record<string, ItemText | null> = {
+    f1: factText('f1', 'Gym locker', { value: 'L0CK-4417', secret: false, uses: 0 }),
+  };
+  const queue = ['f1'];
+  const { d, store, embedded } = fake(items, queue);
+  await runEmbed(d);
+  assertEquals(store.get('f1:0')?.content, 'Gym locker\nL0CK-4417');
+
+  // The owner marks it secret: the next run rewrites its chunk without the value.
+  items.f1 = factText('f1', 'Gym locker', { value: 'L0CK-4417', secret: true, uses: 0 });
+  queue.push('f1');
+  assertEquals(await runEmbed(d), { items: 1, embedded: 1, skipped: 0, removed: 0, facts: 0 });
+  assertEquals(
+    [...store.values()].map((c) => c.content),
+    ['Gym locker'],
+  );
+  assertEquals(JSON.stringify([...store.values()]).includes('L0CK-4417'), false);
+  assertEquals(embedded.at(-1), 'Gym locker');
 });

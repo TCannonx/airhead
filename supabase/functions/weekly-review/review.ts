@@ -1,5 +1,6 @@
 import { z } from 'npm:zod@4.6.7';
 import { callAI, type AIClient, type UsageStore } from '../_shared/ai.ts';
+import { redactForAI } from '../_shared/brain/secretFact.ts';
 import { buildReviewMessage, REVIEW_SYSTEM } from '../_shared/prompts/review.v2.ts';
 
 export interface Candidate {
@@ -11,6 +12,15 @@ export interface Candidate {
   mode: 'auto' | 'ask';
   age_days: number;
   duplicate_of: string | null;
+}
+
+/**
+ * A Tidy-up candidate as it may be shown or sent (Task 21.3): a capture's
+ * title is its own words (tidy_candidates gives a stale unsorted capture's
+ * first 120 characters), so a secret in it is replaced by its label.
+ */
+export function redactCandidate(c: Candidate): Candidate {
+  return c.kind === 'capture' ? { ...c, title: redactForAI(c.title) } : c;
 }
 
 export interface FactIn {
@@ -228,7 +238,10 @@ export async function buildReview(
   deps: { ai: AIClient; store: UsageStore },
   planner: PlannerWeek | null = null,
 ): Promise<Omit<BuiltReview, 'content'> & { content: Omit<ReviewContent, 'auto_done'> }> {
-  const ask = candidates.filter((c) => c.mode === 'ask').slice(0, 60);
+  const ask = candidates
+    .filter((c) => c.mode === 'ask')
+    .slice(0, 60)
+    .map(redactCandidate);
   const ai = (week.ai ?? { cost_eur: 0, calls: 0 }) as { cost_eur: number; calls: number };
   const base = {
     ai: { cost_eur: Number(ai.cost_eur ?? 0), calls: Number(ai.calls ?? 0) },

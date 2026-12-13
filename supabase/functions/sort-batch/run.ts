@@ -7,6 +7,7 @@ import { SortResult } from '../_shared/schemas/sort.ts';
 import { leaveYearFor } from '../_shared/leave/engine.ts';
 import { readWork } from '../_shared/leave/work.ts';
 import { readFiling, readQuestions } from '../_shared/brain/brainSettings.ts';
+import { captureSecret, isPlainLine, redactForAI } from '../_shared/brain/secretFact.ts';
 import { supabaseHistoryStore } from '../_shared/history/store.ts';
 import { type ActionContext, type BookingRow, type ItemRow } from './actions.ts';
 import { type CandidateRow, pickCandidates } from './candidates.ts';
@@ -87,12 +88,19 @@ async function sortClaimed(
   const { db } = deps;
   const now = deps.now ?? new Date();
 
-  const batch = captures.filter((c) => (c.text ?? c.url ?? '').trim()) as {
+  const claimed = captures.filter((c) => (c.text ?? c.url ?? '').trim()) as {
     id: string;
     text: string | null;
     url: string | null;
     payload: unknown;
   }[];
+
+  // Secret facts (Task 21.3), before anything reads the text: a device-made
+  // fact's capture already holds only its label (payload.fact_item_id); a
+  // Shortcut or bookmarklet capture is checked here. From this point on the
+  // batch carries the label alone, so the value never reaches the related
+  // search, an embedding, the prompt, a Workshop note or a log.
+  const { batch, secrets, factItems } = guardSecrets(claimed);
 
   // Saved web pages waiting for a summary share the batch (their text was
   // stored by read-link and is cleared once summarised).
@@ -104,9 +112,11 @@ async function sortClaimed(
     .is('deleted_at', null)
     .order('captured_at', { ascending: true })
     .limit(Math.max(0, BATCH_SIZE - batch.length));
-  const links = (pending ?? []).filter(
-    (c) => typeof (c.payload as { article_text?: unknown })?.article_text === 'string',
-  );
+  // Their words go through the same masking as the batch (Task 21.3): an old
+  // link capture may still hold a secret line.
+  const links = (pending ?? [])
+    .filter((c) => typeof (c.payload as { article_text?: unknown })?.article_text === 'string')
+    .map((c) => ({ ...c, text: c.text === null ? null : redactForAI(c.text) }));
 
   // Notes changed since the AI last looked (Task 11.0). They ride along with a
   // batch that runs anyway; the 5-minute check also runs one for a note that has
@@ -240,10 +250,12 @@ async function sortClaimed(
     topics: (topics.data ?? []).map((t) => t.name),
     lists: (lists.data ?? []).map((l) => l.name),
     ideas: (ideas.data ?? []).map((i) => i.title),
+    // An earlier capture may hold a secret (one sorted before Task 21.3, or a
+    // Shortcut one): only its label is shown.
     corrections: corrRows.map((c) => ({
-      capture: textById.get(c.capture_id) ?? '',
-      from: c.from_value,
-      to: c.to_value,
+      capture: redactForAI(textById.get(c.capture_id) ?? ''),
+      from: redactDeep(c.from_value),
+      to: redactDeep(c.to_value),
     })),
     candidates,
     folders: brain.filing.enabled ? folderPaths(brain.userFolders) : undefined,
@@ -312,6 +324,8 @@ async function sortClaimed(
                   id: c.id,
                   text: c.text ?? '',
                   url: c.url,
+                  // A quick fact whose value is hidden: meta only (Task 21.3).
+                  fact: (secrets.has(c.id) && !secrets.get(c.id)!.masked) || factItems.has(c.id),
                   answer: answer
                     ? {
                         question: answer.question,
@@ -381,6 +395,8 @@ async function sortClaimed(
       questions: brain.questions,
       askedAbout: brain.askedAbout,
       captureItems: brain.captureItems,
+      secrets,
+      factItems,
     },
     links.map((c) => c.id),
     actx,
@@ -428,6 +444,56 @@ async function sortClaimed(
     sorted: counts.captures,
     items: counts.items,
   };
+}
+
+type BatchCapture = { id: string; text: string | null; url: string | null; payload: unknown };
+
+/**
+ * The batch with every secret value taken out (Task 21.3). A capture with
+ * payload.fact_item_id is a device-made fact (its text is already the label);
+ * any other text-only capture is checked with detectSecret, and a hit's text
+ * becomes the label. The value is kept only in `secrets`, from which the plan
+ * makes the fact item (data.value comes from code, never from the model).
+ */
+export function guardSecrets(captures: BatchCapture[]): {
+  batch: BatchCapture[];
+  secrets: Map<string, { label: string; value: string; text: string; masked: boolean }>;
+  factItems: Map<string, string>;
+} {
+  const secrets = new Map<
+    string,
+    { label: string; value: string; text: string; masked: boolean }
+  >();
+  const factItems = new Map<string, string>();
+  const batch = captures.map((c) => {
+    const files = (c.payload as { files?: unknown } | null)?.files;
+    const photo = Array.isArray(files) && files.length > 0;
+    const plain = isPlainLine({ text: c.text, url: c.url, photo });
+    const factId = (c.payload as { fact_item_id?: unknown } | null)?.fact_item_id;
+    if (typeof factId === 'string' && factId) {
+      // A device-made fact: a text-only capture is the fact itself (its text is
+      // the label); a photo or a link was saved with its value masked and is
+      // sorted as usual.
+      if (plain) factItems.set(c.id, factId);
+      return { ...c, text: c.text === null ? null : redactForAI(c.text) };
+    }
+    // The device's rule (captureSecret): text alone becomes the label; a
+    // photo's caption or a link's words keep their words, the value masked.
+    const hit = captureSecret({ text: c.text, url: c.url, photo });
+    if (!hit) return c.text === null ? c : { ...c, text: redactForAI(c.text) };
+    secrets.set(c.id, hit);
+    return { ...c, text: redactForAI(hit.text) };
+  });
+  return { batch, secrets, factItems };
+}
+
+/** Every string inside a correction's value, with any secret replaced by its label. */
+function redactDeep(v: unknown): unknown {
+  if (typeof v === 'string') return redactForAI(v);
+  if (Array.isArray(v)) return v.map(redactDeep);
+  if (v && typeof v === 'object')
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redactDeep(x)]));
+  return v;
 }
 
 /** What sorting needs for second-brain metadata (Task 21.2). */

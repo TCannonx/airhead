@@ -1,4 +1,5 @@
 import { type AIClient, callAI, type UsageStore } from '../_shared/ai.ts';
+import { maskSecrets } from '../_shared/brain/secretFact.ts';
 import { buildLinkMessage, LINK_SYSTEM } from '../_shared/prompts/link.v1.ts';
 import { LinkEnrichment } from '../_shared/schemas/history.ts';
 import type { LinkInfo } from './extract.ts';
@@ -34,6 +35,17 @@ export function unreadableReason(
   if (/timed? ?out|could not connect/.test(r)) return 'timed out';
   if (fetched.status === 'ok' && info.status === 'unreadable') return 'needs sign-in';
   return 'could not be read';
+}
+
+/**
+ * The owner's words around a link, as sent to the AI: secret values masked
+ * line by line first (Task 21.3), then links removed and the lines joined.
+ */
+export function linkNote(text: string | null | undefined): string {
+  return maskSecrets(String(text ?? ''))
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -89,7 +101,8 @@ export async function enrichLink(
           role: 'user',
           content: buildLinkMessage(
             { title: info.title, url: input.url, text: info.text },
-            input.note.slice(0, 600),
+            // A secret's value never reaches the AI (Task 21.3), even on an old capture.
+            maskSecrets(input.note).slice(0, 600),
           ),
         },
       ],
