@@ -7,6 +7,7 @@ import AskPage from '../features/ask/AskPage';
 import InsightsPage from '../features/insights/InsightsPage';
 import AllItemsPage from '../features/library/AllItemsPage';
 import FactsPage from '../features/library/FactsPage';
+import FolderPage from '../features/library/FolderPage';
 import ItemPage from '../features/library/ItemPage';
 import LibraryPage from '../features/library/LibraryPage';
 import ListsPage from '../features/library/ListsPage';
@@ -28,6 +29,7 @@ import AiSettingsPage from '../features/settings/pages/AiSettingsPage';
 import CalendarsPage from '../features/settings/pages/CalendarsPage';
 import CaptureShortcutsPage from '../features/settings/pages/CaptureShortcutsPage';
 import DataPage from '../features/settings/pages/DataPage';
+import FoldersSettingsPage from '../features/settings/pages/FoldersSettingsPage';
 import NotificationsPage from '../features/settings/pages/NotificationsPage';
 import WorkLeavePage from '../features/settings/pages/WorkLeavePage';
 import AppLayout from './AppLayout';
@@ -54,6 +56,7 @@ export const routes: RouteObject[] = [
       { path: 'library', Component: LibraryPage },
       { path: 'library/all', Component: AllItemsPage },
       { path: 'library/facts', Component: FactsPage },
+      { path: 'library/folder/:id', Component: FolderPage },
       { path: 'library/item/:id', Component: ItemPage },
       { path: 'library/trash', Component: TrashPage },
       { path: 'library/lists', Component: ListsPage },
@@ -80,6 +83,7 @@ export const routes: RouteObject[] = [
       { path: 'settings/labs', Component: LabsPage },
       { path: 'settings/account', Component: AccountPage },
       { path: 'settings/ai', Component: AiSettingsPage },
+      { path: 'settings/folders', Component: FoldersSettingsPage },
       { path: 'settings/capture', Component: CaptureShortcutsPage },
       { path: 'settings/notifications', Component: NotificationsPage },
       { path: 'settings/calendars', Component: CalendarsPage },

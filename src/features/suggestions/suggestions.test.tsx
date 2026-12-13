@@ -277,3 +277,62 @@ describe('Suggestions (Task 20.4)', () => {
     await waitFor(async () => expect((await db().memory_facts.get(f.id))?.status).toBe('active'));
   });
 });
+
+describe('New-folder cards (Task 21.6)', () => {
+  it('Accept on a folder card files the notes and the card disappears', async () => {
+    const d = db();
+    const a = await save(
+      d,
+      'items',
+      newItem(U, { type: 'note', title: 'Acme quote', data: { proposed_folder: 'Work/Clients' } }),
+    );
+    const b = await save(
+      d,
+      'items',
+      newItem(U, { type: 'note', title: 'Acme call', data: { proposed_folder: 'Work/Clients' } }),
+    );
+    d.close();
+    renderAt('/suggestions');
+    expect(await screen.findByText('New folder: Work/Clients')).toBeVisible();
+    expect(
+      screen.getByText('Airhead would file 2 notes here. It asks before making folders.'),
+    ).toBeVisible();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Accept: New folder: Work/Clients' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText('New folder: Work/Clients')).not.toBeInTheDocument(),
+    );
+    const clients = (await db().folders.toArray()).find((f) => f.name === 'Clients');
+    expect(clients).toBeDefined();
+    for (const id of [a.id, b.id]) {
+      expect(await db().items.get(id)).toMatchObject({
+        folder_id: clients?.id,
+        meta_status: 'confirmed',
+      });
+    }
+  });
+
+  it('Change files the notes in the edited path', async () => {
+    const d = db();
+    const a = await save(
+      d,
+      'items',
+      newItem(U, { type: 'note', title: 'Roses', data: { proposed_folder: 'Home/Garden' } }),
+    );
+    d.close();
+    renderAt('/suggestions');
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Change: New folder: Home/Garden' }),
+    );
+    const sheet = await screen.findByRole('dialog', { name: 'New folder' });
+    const field = within(sheet).getByLabelText('Folder');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Home/Flowers');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Create and file' }));
+    await waitFor(async () => {
+      const flowers = (await db().folders.toArray()).find((f) => f.name === 'Flowers');
+      expect((await db().items.get(a.id))?.folder_id).toBe(flowers?.id);
+    });
+  });
+});

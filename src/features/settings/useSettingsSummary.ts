@@ -64,6 +64,15 @@ export function useSettingsSummary(): SettingsSummaryInput {
     async () => (await db.devices.toArray()).some((d) => !d.deleted_at && d.receives_notifications),
     [db],
   );
+  const folders = useLiveQuery(
+    async () => (await db.folders.toArray()).filter((f) => !f.deleted_at).length,
+    [db],
+  );
+  const facts = useLiveQuery(
+    async () =>
+      (await db.items.where('type').equals('fact').toArray()).filter((f) => !f.deleted_at).length,
+    [db],
+  );
   const tokenService = services.captureTokens;
   const [tokens, setTokens] = useState<number | 'error' | undefined>(undefined);
   useEffect(() => {
@@ -86,6 +95,8 @@ export function useSettingsSummary(): SettingsSummaryInput {
     notificationsOn,
     monthSpend: month.status === 'ready' ? month.spend : null,
     tokens: tokenService ? tokens : null,
+    folders,
+    facts,
     now: new Date(),
   };
 }

@@ -21,6 +21,7 @@ const SETTINGS_PAGES = [
   ['/settings', 'Settings'],
   ['/settings/account', 'Account'],
   ['/settings/ai', 'Airhead and AI'],
+  ['/settings/folders', 'Folders and quick facts'],
   ['/settings/capture', 'Capture shortcuts'],
   ['/settings/notifications', 'Notifications'],
   ['/settings/calendars', 'Calendars'],

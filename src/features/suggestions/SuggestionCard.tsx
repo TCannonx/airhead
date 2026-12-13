@@ -8,6 +8,7 @@ import type { AirheadDb } from '../../lib/db/db';
 import { acceptSuggestion, eventLabel } from '../../lib/db/events';
 import { bookLeaveProposal, dismissLeaveProposal } from '../../lib/db/leave';
 import { createListFromSuggestion } from '../../lib/db/lists';
+import { proposalKey, proposedFolder } from '../../lib/db/folderProposals';
 import { approveFact, rejectFact } from '../../lib/db/memory';
 import {
   dropSuggestion,
@@ -22,6 +23,7 @@ import { Button } from '../../ui/Button';
 import { buttonClasses } from '../../ui/buttonClasses';
 import { GroupedListItem } from '../../ui/GroupedList';
 import { ApproveButtons } from './AiActions';
+import { FolderProposalActions } from './FolderProposalActions';
 import { Answers } from './FollowUps';
 import { useWork } from '../leave/useWork';
 
@@ -33,7 +35,8 @@ type SourceRecord =
   | { type: 'event' | 'item'; row: Item }
   | { type: 'fact'; row: MemoryFact }
   | { type: 'leave'; row: Capture }
-  | { type: 'ai_action'; row: AiAction };
+  | { type: 'ai_action'; row: AiAction }
+  | { type: 'folder'; row: Item[] };
 
 async function loadSource(db: AirheadDb, src: SuggestionSource): Promise<SourceRecord | null> {
   switch (src.type) {
@@ -57,6 +60,15 @@ async function loadSource(db: AirheadDb, src: SuggestionSource): Promise<SourceR
     case 'ai_action': {
       const row = await db.ai_actions.get(src.id);
       return row ? { type: src.type, row } : null;
+    }
+    case 'folder': {
+      const row = await db.items
+        .filter((i) => {
+          const p = !i.deleted_at ? proposedFolder(i) : null;
+          return p !== null && proposalKey(p) === src.id;
+        })
+        .sortBy('created_at');
+      return row.length > 0 ? { type: src.type, row } : null;
     }
   }
 }
@@ -202,6 +214,8 @@ export function SuggestionCard({
         dismiss={() => dismissLeaveProposal(db, c)}
       />
     );
+  } else if (rec?.type === 'folder') {
+    actions = <FolderProposalActions title={s.title} items={rec.row} onDone={(t) => onDone?.(t)} />;
   } else if (rec?.type === 'ai_action') {
     const a = rec.row;
     actions = (
