@@ -85,10 +85,17 @@ describe('Lists', () => {
     await save(d, 'items', newItem(U, { type: 'note', title: 'A note' }));
     d.close();
     renderAt('/library');
+    expect(await screen.findByRole('link', { name: 'Lists' })).toHaveAttribute(
+      'href',
+      '/library/lists',
+    );
+    const recent = await screen.findByRole('list', { name: 'Recent' });
+    await within(recent).findByText('A note');
+    expect(within(recent).queryByText('Milk')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'All' }));
     const items = await screen.findByRole('list', { name: 'Items' });
     await within(items).findByText('A note');
     expect(within(items).queryByText('Milk')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Lists' })).toHaveAttribute('href', '/library/lists');
   });
 });
 

@@ -82,7 +82,7 @@ describe('Library', () => {
 
   it('shows everything, then filters by type tab and by topic', async () => {
     await seed();
-    renderAt('/library');
+    renderAt('/library/all');
     const list = await screen.findByRole('list', { name: 'Items' });
     await within(list).findByText('Raised beds');
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);

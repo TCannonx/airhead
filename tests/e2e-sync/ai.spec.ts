@@ -160,6 +160,7 @@ test('a longer dated note: its event shows at once, then sorting tidies it and a
 
   // One event, now called "Training", and the task the note asked for.
   await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
   const items = a.getByRole('list', { name: 'Items' });
   await expect(items.getByText('Training', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(items.getByText('Send report to Trevor', { exact: true })).toBeVisible();
@@ -173,6 +174,7 @@ test('"Quiz every Thursday 8pm-12pm" keeps its end time', async ({ browser }) =>
   await expect(a.getByText(/^Saved[.] Event added: Thu/)).toBeVisible();
 
   await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
   await a.getByRole('list', { name: 'Items' }).getByText('Quiz', { exact: true }).click();
   await expect(a.getByText(/20:00\s*[–-]\s*00:00/)).toBeVisible({ timeout: 30_000 });
 });
@@ -198,6 +200,7 @@ test('a typed note is read by AI: the task it asks for appears, the note is unch
   await expect(a.getByText(/^Looked at 1 note/)).toBeVisible({ timeout: 60_000 });
 
   await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
   const items = a.getByRole('list', { name: 'Items' });
   await expect(items.getByText('Send the report to Trevor', { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -252,6 +255,7 @@ test('Sort now on a placeholder note: the event, a planning task with steps, and
   await expect(a.getByText(/^Sorted 1 capture.*1 question/)).toBeVisible({ timeout: 60_000 });
 
   await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
   const items = a.getByRole('list', { name: 'Items' });
   await expect(items.getByText('Christmas sandwiches', { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -289,6 +293,7 @@ test('words sorting cannot place are kept in the Workshop, next to what it could
   });
 
   await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
   const items = a.getByRole('list', { name: 'Items' });
   await expect(items.getByText('Call the plumber', { exact: true })).toBeVisible({
     timeout: 30_000,
@@ -349,6 +354,7 @@ test('a question asked on A is answered on B; the new task and details reach A; 
     timeout: 60_000,
   });
   await a.getByRole('link', { name: 'Library' }).first().click();
+  await a.getByRole('link', { name: 'All', exact: true }).click();
   const items = a.getByRole('list', { name: 'Items' });
   await expect(items.getByText('Sandwiches for Work', { exact: true })).toBeVisible({
     timeout: 60_000,
@@ -411,6 +417,7 @@ test('What Airhead did: waiting before sorting, then every outcome with its word
   for (const page of [a, b]) {
     // Wait for the Library row once and open it once; only the assertions are retried.
     await page.getByRole('link', { name: 'Library' }).first().click();
+    await page.getByRole('link', { name: 'All', exact: true }).click();
     const row = page
       .getByRole('list', { name: 'Items' })
       .getByText('Christmas sandwiches', { exact: true })

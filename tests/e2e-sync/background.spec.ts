@@ -39,6 +39,7 @@ test('a capture is sorted in the background with no tap, and the item reaches th
   // Nobody tapped Sort now: the item still arrives on both devices.
   for (const page of [b, a]) {
     await page.getByRole('link', { name: 'Library' }).first().click();
+    await page.getByRole('link', { name: 'All', exact: true }).click();
     const item = page
       .getByRole('list', { name: 'Items' })
       .getByText('Pick up the dry cleaning', { exact: true });

@@ -108,7 +108,7 @@ for (const [name, size] of [
         .click();
       await expect(page.getByText('Nothing waiting. Everything is sorted.')).toBeVisible();
       // Pin it to today's Top 3 from its item page (the automatic pick depends on the hour).
-      await page.goto('/library');
+      await page.goto('/library/all');
       await page
         .getByRole('list', { name: 'Items' })
         .getByRole('link', { name: /Post the parcel/ })
