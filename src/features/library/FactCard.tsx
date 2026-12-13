@@ -18,7 +18,7 @@ export function FactCard({ fact }: { fact: Item }) {
   const db = useDb();
   const secret = isSecretFact(fact);
   const [shown, reveal] = useReveal();
-  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const value = secret && !shown ? maskValue(factValue(fact)) : factValue(fact);
 
   return (
@@ -40,12 +40,17 @@ export function FactCard({ fact }: { fact: Item }) {
       </div>
       <Button
         size="sm"
-        onClick={() => void copyFact(db, fact.id).then(() => setCopied(true))}
+        onClick={() =>
+          void copyFact(db, fact.id).then(
+            () => setToast('Copied'),
+            () => setToast('Couldn’t copy. Select the value instead.'),
+          )
+        }
         aria-label={`Copy ${fact.title}`}
       >
         Copy
       </Button>
-      {copied && <Toast message="Copied" duration={2000} onDismiss={() => setCopied(false)} />}
+      {toast && <Toast message={toast} duration={2000} onDismiss={() => setToast(null)} />}
     </Card>
   );
 }

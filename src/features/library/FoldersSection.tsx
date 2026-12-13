@@ -28,7 +28,8 @@ export function FoldersSection() {
   const pages = useLiveQuery(() => db.pages.toArray(), [db]);
 
   useEffect(() => {
-    if (user && pulled) void ensureSeedFolders(db, user.id, { pulled });
+    // A failed seed (the database closing, say) is tried again on the next open.
+    if (user && pulled) ensureSeedFolders(db, user.id, { pulled }).catch(() => undefined);
   }, [db, user, pulled]);
 
   if (!folders || !items || !pages) return null;

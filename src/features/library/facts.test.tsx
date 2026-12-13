@@ -94,6 +94,11 @@ describe('Quick facts in Library and search (Task 21.5)', () => {
     await user.click(tile);
     expect(tile).toHaveTextContent('4821#');
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('4821#'));
+    // Let the use count land before the test's database goes away.
+    await waitFor(async () => {
+      const f = (await db().items.toArray()).find((i) => i.title === 'Door code');
+      expect(f?.data.uses).toBe(8);
+    });
   });
 
   it('New quick fact with Secret on saves data.secret true', async () => {

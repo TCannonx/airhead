@@ -18,7 +18,7 @@ import { useReveal } from './useReveal';
  * One quick fact as a tile (Task 21.5). A tap copies the value; a secret tile
  * shows •••• until tapped, then shows the value for 10 s and copies it.
  */
-export function FactTile({ fact, onCopied }: { fact: Item; onCopied: () => void }) {
+export function FactTile({ fact, onCopied }: { fact: Item; onCopied: (ok: boolean) => void }) {
   const db = useDb();
   const secret = isSecretFact(fact);
   const [shown, reveal] = useReveal();
@@ -28,7 +28,10 @@ export function FactTile({ fact, onCopied }: { fact: Item; onCopied: () => void 
       type="button"
       onClick={() => {
         if (secret) reveal();
-        void copyFact(db, fact.id).then(onCopied);
+        void copyFact(db, fact.id).then(
+          () => onCopied(true),
+          () => onCopied(false),
+        );
       }}
       className="flex min-h-16 min-w-0 flex-col items-start justify-center rounded-card border border-border/60 bg-surface px-3 py-2 text-left transition hover:bg-fill/60 active:bg-fill"
     >
@@ -94,7 +97,7 @@ export function NewFactSheet({ open, onClose }: { open: boolean; onClose: () => 
 export function QuickFacts() {
   const db = useDb();
   const [adding, setAdding] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const facts = useLiveQuery(() => db.items.where('type').equals('fact').toArray(), [db]);
   if (!facts) return null;
   const top = topFacts(facts);
@@ -113,7 +116,11 @@ export function QuickFacts() {
     >
       <div className="grid grid-cols-2 gap-2">
         {top.map((f) => (
-          <FactTile key={f.id} fact={f} onCopied={() => setCopied(true)} />
+          <FactTile
+            key={f.id}
+            fact={f}
+            onCopied={(ok) => setToast(ok ? 'Copied' : 'Couldn’t copy. Open All facts instead.')}
+          />
         ))}
         <button
           type="button"
@@ -124,7 +131,7 @@ export function QuickFacts() {
         </button>
       </div>
       <NewFactSheet open={adding} onClose={() => setAdding(false)} />
-      {copied && <Toast message="Copied" duration={2000} onDismiss={() => setCopied(false)} />}
+      {toast && <Toast message={toast} duration={2000} onDismiss={() => setToast(null)} />}
     </Section>
   );
 }
