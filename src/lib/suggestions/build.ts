@@ -1,4 +1,5 @@
 import { localDate, localMidnight } from '../calendar/sources';
+import { pathParts, proposalKey, proposedFolder } from '../db/folderProposals';
 import { weekStart } from '../calendar/view';
 import { countLeaveDays } from '../leave/engine';
 import type { LeaveProposal } from '../leave/parse';
@@ -20,7 +21,8 @@ export type SuggestionSource =
   | { type: 'item'; id: string } // isInboxSuggestion items
   | { type: 'fact'; id: string } // memory_facts pending_approval
   | { type: 'leave'; id: string } // leave proposals: the capture's id
-  | { type: 'ai_action'; id: string }; // ai_actions awaiting approval
+  | { type: 'ai_action'; id: string } // ai_actions awaiting approval
+  | { type: 'folder'; id: string }; // a new-folder proposal: the lowercased path
 export interface Suggestion {
   key: string; // `${source.type}:${source.id}`
   kind: SuggestionKind;
@@ -42,6 +44,8 @@ export interface SuggestionInput {
   /** Captures that may carry a leave proposal. */
   leave: Capture[];
   aiActions: AiAction[];
+  /** Items with `data.proposed_folder` (Task 21.6); one card per path. */
+  proposals: Item[];
   /** Captures the records came from, for the "From your capture" line. */
   captures: Capture[];
   /** Notes questions came from (follow-ups with a note_id), for "From your note". */
@@ -159,6 +163,26 @@ export function buildSuggestions(input: SuggestionInput): Suggestion[] {
       why: a.reason?.trim() || 'Airhead wasn’t sure enough to do this by itself.',
       createdAt: a.created_at,
       source: { type: 'ai_action', id: a.id },
+    });
+  }
+
+  const byPath = new Map<string, Item[]>();
+  for (const i of [...input.proposals].sort((x, y) => x.created_at.localeCompare(y.created_at))) {
+    const path = proposedFolder(i);
+    if (i.deleted_at || path === null) continue;
+    const key = proposalKey(path);
+    byPath.set(key, [...(byPath.get(key) ?? []), i]);
+  }
+  for (const [key, items] of byPath) {
+    const first = items[0] as Item;
+    const n = items.length;
+    add({
+      kind: 'suggested',
+      title: `New folder: ${pathParts(proposedFolder(first) ?? key).join('/')}`,
+      from: from(first.capture_id),
+      why: `Airhead would file ${n} note${n === 1 ? '' : 's'} here. It asks before making folders.`,
+      createdAt: (items[n - 1] as Item).created_at,
+      source: { type: 'folder', id: key },
     });
   }
 

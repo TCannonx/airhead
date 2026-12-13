@@ -46,6 +46,8 @@ const input = (over: Partial<SettingsSummaryInput> = {}): SettingsSummaryInput =
   notificationsOn: false,
   monthSpend: null,
   tokens: null,
+  folders: 0,
+  facts: 0,
   now: NOW,
   ...over,
 });
@@ -90,7 +92,12 @@ describe('Settings overview (Task 20.7)', () => {
         .getAllByRole('link')
         .map((l) => l.getAttribute('href'));
     };
-    expect(inGroup('Your second brain')).toEqual(['/settings/ai', '/settings/capture']);
+    // Task 21.6: Folders and quick facts sits between Airhead and AI and Capture shortcuts.
+    expect(inGroup('Your second brain')).toEqual([
+      '/settings/ai',
+      '/settings/folders',
+      '/settings/capture',
+    ]);
     expect(inGroup('Your day')).toEqual([
       '/settings/notifications',
       '/settings/calendars',
@@ -124,11 +131,11 @@ describe('Settings overview (Task 20.7)', () => {
     expect(screen.getByRole('link', { name: /^Airhead and AI/ })).toHaveTextContent('€10 limit');
   });
 
-  it('search "door" finds nothing; "budget" finds Airhead and AI; "face id" finds Account', async () => {
+  it('search "zebra" finds nothing; "budget" finds Airhead and AI; "face id" finds Account', async () => {
     const user = userEvent.setup();
     setup('/settings');
     const box = await screen.findByRole('searchbox', { name: 'Search settings' });
-    await user.type(box, 'door');
+    await user.type(box, 'zebra');
     expect(await screen.findByText('Nothing found')).toBeVisible();
     expect(within(screen.getByRole('main')).queryByRole('link')).not.toBeInTheDocument();
 
@@ -247,6 +254,8 @@ describe('Nothing removed, only moved (Task 20.7)', () => {
     await waitFor(async () =>
       expect((await db().settings.get(U))?.data.ai_monthly_cap_eur).toBe(5),
     );
+    // The field shows the saved limit again once the live query catches up; clear it after that.
+    await waitFor(() => expect(cap).toHaveValue('5'));
     await user.clear(cap);
     await user.click(screen.getByRole('button', { name: 'Save limit' }));
     await waitFor(async () =>
@@ -302,6 +311,33 @@ describe('Nothing removed, only moved (Task 20.7)', () => {
     };
     setup('/settings', { ...localServices(), usage });
     expect(await screen.findByText('€3.20 of €10 this month')).toBeVisible();
+  });
+});
+
+describe('Folders and quick facts row (Task 21.6)', () => {
+  it('search "door code" finds Folders and quick facts', async () => {
+    const user = userEvent.setup();
+    setup('/settings');
+    const box = await screen.findByRole('searchbox', { name: 'Search settings' });
+    await user.type(box, 'door code');
+    const list = await screen.findByRole('list', { name: 'Matching settings' });
+    expect(within(list).getAllByRole('link')).toHaveLength(1);
+    expect(within(list).getByRole('link', { name: /^Folders and quick facts/ })).toHaveAttribute(
+      'href',
+      '/settings/folders',
+    );
+  });
+
+  it('the row counts folders and quick facts', () => {
+    const v = entry('/settings/folders').value;
+    expect(v(input({ folders: 7, facts: 4 }))).toBe('7 folders · 4 quick facts');
+    expect(v(input({ folders: 1, facts: 1 }))).toBe('1 folder · 1 quick fact');
+    expect(v(input({ folders: undefined }))).toBe('');
+  });
+
+  it('Airhead and AI is found by filing, folders and questions', async () => {
+    const ai = entry('/settings/ai');
+    for (const k of ['filing', 'folders', 'questions']) expect(ai.keywords).toContain(k);
   });
 });
 

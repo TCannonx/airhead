@@ -85,6 +85,7 @@ function input(o: Partial<SuggestionInput> = {}): SuggestionInput {
     facts: [],
     leave: [],
     aiActions: [],
+    proposals: [],
     captures: [],
     notes: [],
     work: readWorkSettings(undefined),
@@ -256,5 +257,58 @@ describe('this week (Monday start, local time)', () => {
       '2026-12-02T09:00:00.000Z',
       '2026-11-30T00:00:00.000Z',
     ]);
+  });
+});
+
+describe('new-folder cards (Task 21.6)', () => {
+  const proposing = (
+    title: string,
+    path: string,
+    created: string,
+    capture_id: string | null = null,
+  ) => ({
+    ...newItem(U, { type: 'note', title, data: { proposed_folder: path }, capture_id }),
+    ...at(created),
+  });
+
+  it('items proposing the same folder make one card', () => {
+    const c = newCapture(U, { text: 'Acme wants the quote by Friday' });
+    const list = buildSuggestions(
+      input({
+        proposals: [
+          proposing('Acme quote', 'Work/Clients', '2026-12-05T09:00:00Z', c.id),
+          proposing('Acme call', 'work / clients', '2026-12-06T09:00:00Z'),
+          proposing('Roses', 'Home/Garden', '2026-12-04T09:00:00Z'),
+          {
+            ...proposing('Gone', 'Work/Clients', '2026-12-06T09:00:00Z'),
+            deleted_at: '2026-12-07T00:00:00Z',
+          },
+        ],
+        captures: [c],
+      }),
+    );
+    expect(list.map((s) => s.key)).toEqual(['folder:work/clients', 'folder:home/garden']);
+    expect(list[0]).toMatchObject({
+      kind: 'suggested',
+      title: 'New folder: Work/Clients',
+      from: 'From your capture: "Acme wants the quote by Friday"',
+      source: { type: 'folder', id: 'work/clients' },
+    });
+  });
+
+  it('a folder card counts its notes', () => {
+    const one = buildSuggestions(
+      input({ proposals: [proposing('Roses', 'Home/Garden', '2026-12-04T09:00:00Z')] }),
+    );
+    expect(one[0]?.why).toBe('Airhead would file 1 note here. It asks before making folders.');
+    const two = buildSuggestions(
+      input({
+        proposals: [
+          proposing('Roses', 'Home/Garden', '2026-12-04T09:00:00Z'),
+          proposing('Tulips', 'Home/Garden', '2026-12-04T10:00:00Z'),
+        ],
+      }),
+    );
+    expect(two[0]?.why).toBe('Airhead would file 2 notes here. It asks before making folders.');
   });
 });

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useAuth } from '../../lib/auth/context';
 import { useDb } from '../../lib/db/context';
 import type { AirheadDb } from '../../lib/db/db';
+import { proposedFolder } from '../../lib/db/folderProposals';
 import { openFollowUps } from '../../lib/db/followUps';
 import { isInboxSuggestion } from '../../lib/db/sorting';
 import type { Capture, Item } from '../../lib/schemas/records';
@@ -20,21 +21,23 @@ import { deviceTimeZone } from '../calendar/useCalendarData';
  * the old Inbox and Today cards ran, plus the captures they came from.
  */
 export async function loadSuggestionInput(db: AirheadDb, userId: string): Promise<SuggestionInput> {
-  const [followUps, events, items, facts, leave, aiActions, settings] = await Promise.all([
-    openFollowUps(db),
-    db.items
-      .where('[type+status]')
-      .equals(['event', 'suggested'])
-      .filter((i) => !i.deleted_at)
-      .toArray(),
-    db.items.filter(isInboxSuggestion).toArray(),
-    db.memory_facts.filter((f) => f.status === 'pending_approval' && !f.deleted_at).toArray(),
-    db.captures.where('status').equals('sorted').filter(isLeaveProposal).toArray(),
-    db.ai_actions.filter((a) => a.status === 'proposed' && !a.deleted_at).toArray(),
-    db.settings.get(userId),
-  ]);
+  const [followUps, events, items, facts, leave, aiActions, settings, proposals] =
+    await Promise.all([
+      openFollowUps(db),
+      db.items
+        .where('[type+status]')
+        .equals(['event', 'suggested'])
+        .filter((i) => !i.deleted_at)
+        .toArray(),
+      db.items.filter(isInboxSuggestion).toArray(),
+      db.memory_facts.filter((f) => f.status === 'pending_approval' && !f.deleted_at).toArray(),
+      db.captures.where('status').equals('sorted').filter(isLeaveProposal).toArray(),
+      db.ai_actions.filter((a) => a.status === 'proposed' && !a.deleted_at).toArray(),
+      db.settings.get(userId),
+      db.items.filter((i) => !i.deleted_at && proposedFolder(i) !== null).toArray(),
+    ]);
   const ids = new Set<string>();
-  for (const r of [...followUps, ...events, ...items, ...aiActions])
+  for (const r of [...followUps, ...events, ...items, ...aiActions, ...proposals])
     if (r.capture_id) ids.add(r.capture_id);
   for (const f of facts) if (f.source_capture_id) ids.add(f.source_capture_id);
   const noteIds = [...new Set(followUps.flatMap((f) => (f.note_id ? [f.note_id] : [])))];
@@ -49,6 +52,7 @@ export async function loadSuggestionInput(db: AirheadDb, userId: string): Promis
     facts,
     leave,
     aiActions,
+    proposals,
     captures,
     notes,
     work: readWorkSettings(settings),

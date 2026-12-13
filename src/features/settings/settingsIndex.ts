@@ -22,6 +22,9 @@ export interface SettingsSummaryInput {
   monthSpend: number | null;
   /** Live capture tokens: undefined while loading, null without a server, 'error' if the list failed. */
   tokens: number | null | undefined | 'error';
+  /** Live folders and quick facts (Task 21.6); undefined while loading. */
+  folders: number | undefined;
+  facts: number | undefined;
   now: Date;
 }
 
@@ -64,7 +67,20 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
     path: '/settings/ai',
     title: 'Airhead and AI',
     group: 'brain',
-    keywords: ['budget', 'limit', 'cap', 'cost', 'spend', 'usage', 'memory', 'facts', 'remember'],
+    keywords: [
+      'budget',
+      'limit',
+      'cap',
+      'cost',
+      'spend',
+      'usage',
+      'memory',
+      'facts',
+      'remember',
+      'filing',
+      'folders',
+      'questions',
+    ],
     value: (s) => {
       if (s.settings === undefined) return '';
       const cap = aiCap(s);
@@ -73,6 +89,16 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
         ? `${euros(cap)} limit`
         : `${euro(s.monthSpend)} of ${euros(cap)} this month`;
     },
+  },
+  {
+    path: '/settings/folders',
+    title: 'Folders and quick facts',
+    group: 'brain',
+    keywords: ['folders', 'facts', 'door code', 'wifi'],
+    value: (s) =>
+      s.folders === undefined || s.facts === undefined
+        ? ''
+        : `${plural(s.folders, 'folder')} · ${plural(s.facts, 'quick fact')}`,
   },
   {
     path: '/settings/capture',

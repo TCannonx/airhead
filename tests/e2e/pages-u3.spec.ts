@@ -47,6 +47,20 @@ for (const [name, size] of SIZES) {
       if (name === 'phone') await touchTargets(page);
     });
 
+    test('a folder opens from Library with its breadcrumb (Task 21.6)', async ({ page }) => {
+      await captureAs(page, 'Folder check', 'Idea');
+      await open(page, '/library', 'Library');
+      await page
+        .getByRole('list', { name: 'Folders' })
+        .getByRole('link', { name: /^Ideas/ })
+        .click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Ideas' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
+      await expect(page.getByRole('list', { name: 'Items' })).toContainText('Folder check');
+      await axe(page);
+      if (name === 'phone') await touchTargets(page);
+    });
+
     test('the Ask tab renders its box', async ({ page }) => {
       await open(page, '/ask', 'Ask');
       await axe(page);
