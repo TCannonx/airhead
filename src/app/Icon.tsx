@@ -16,7 +16,8 @@ export type IconName =
   | 'search'
   | 'filter'
   | 'trash'
-  | 'list';
+  | 'list'
+  | 'folder';
 
 // Simple 24px stroke icons drawn for Airhead (no icon library needed yet).
 const PATHS: Record<IconName, string> = {
@@ -39,6 +40,7 @@ const PATHS: Record<IconName, string> = {
   filter: 'M4 6h16M7 12h10M10 18h4',
   trash: 'M4 7h16M10 3h4M6 7l1 13h10l1-13M10 11v6M14 11v6',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5',
+  folder: 'M3 6h6l2 2h10v11H3z',
 };
 
 export function Icon({ name, className = 'size-6' }: { name: IconName; className?: string }) {

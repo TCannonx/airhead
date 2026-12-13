@@ -31,7 +31,7 @@ for (const [name, size] of SIZES) {
 
     test('Library filters, searches and opens an item to edit', async ({ page }) => {
       await captureAs(page, 'Garden shed', 'Idea');
-      await open(page, '/library', 'Library');
+      await open(page, '/library/all', 'All items');
       const items = page.getByRole('list', { name: 'Items' });
       await expect(items).toContainText('Garden shed');
       await page.getByRole('button', { name: 'Ideas' }).click();
@@ -42,11 +42,16 @@ for (const [name, size] of SIZES) {
       await axe(page);
       if (name === 'phone') await touchTargets(page);
 
+      // Search and Recent are on the Library front page (Task 21.4).
+      await open(page, '/library', 'Library');
       await page.getByRole('searchbox', { name: 'Search' }).fill('shed');
       await expect(page.getByRole('list', { name: 'Search results' })).toContainText('Garden shed');
       await page.getByRole('searchbox', { name: 'Search' }).fill('');
 
-      await items.getByRole('link', { name: /Garden shed/ }).click();
+      await page
+        .getByRole('list', { name: 'Recent' })
+        .getByRole('link', { name: /Garden shed/ })
+        .click();
       await expect(page.getByRole('heading', { level: 1, name: 'Garden shed' })).toBeVisible();
       await axe(page);
       if (name === 'phone') await touchTargets(page);
@@ -59,7 +64,7 @@ for (const [name, size] of SIZES) {
 
     test('Trash restores a deleted item', async ({ page }) => {
       await captureAs(page, 'Old receipt', 'Note');
-      await page.goto('/library');
+      await page.goto('/library/all');
       await page
         .getByRole('list', { name: 'Items' })
         .getByRole('link', { name: /Old receipt/ })
@@ -169,7 +174,7 @@ test.describe('11.U3 pages in dark mode', () => {
 
   test('Library, Insights and Work sit on dark surfaces', async ({ page }) => {
     await captureAs(page, 'Dark check', 'Idea');
-    await open(page, '/library', 'Library');
+    await open(page, '/library/all', 'All items');
     await darkSurfaces(page, '[aria-label="Items"]');
     await axe(page);
     await labsOn(page, ...ALL_LAB_NAMES);
