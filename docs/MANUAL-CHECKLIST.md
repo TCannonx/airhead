@@ -299,6 +299,20 @@ Set your entitlement first (Settings → Work), then capture each line and wait 
 - [ ] [ ] [ ] Labs: turn Scout on and its cards return on Today
 - [ ] [ ] [ ] A push notification that used to open Inbox opens Suggestions
 
+## Stage 3 — Second-brain data
+
+- [ ] [ ] [ ] Load the latest version (Settings › Export, backup, sync › Load latest version)
+- [ ] [ ] [ ] Library shows Quick facts, Folders (with counts and subfolders) and Recent, and Unfiled when captures wait
+- [ ] [ ] [ ] Save "door code 4821#": a masked Door code tile appears at once (or under All facts when four facts are used more), offline too; a tap reveals and copies it
+- [ ] [ ] [ ] Ask "what's the door code?": the masked fact card shows next to the answer
+- [ ] [ ] [ ] A work note is filed into Work within one sort, and its page shows When, People, About, Tags and Folder
+- [ ] [ ] [ ] Edit a property; `Suggested by Airhead` goes away and stays away after the next sort
+- [ ] [ ] [ ] Linked and Mentioned in on two related notes; remove a link and it does not come back
+- [ ] [ ] [ ] New-folder suggestion: Accept files the notes; Automatic creates folders without asking
+- [ ] [ ] [ ] At most 3 questions a day, only in Suggestions and on the item page
+- [ ] [ ] [ ] Older notes have folders after the backfill; the System status row stays green
+- [ ] [ ] [ ] Folder page: subfolders, items, rename, delete (items become unfiled)
+
 ## v0.1 release
 
 - [ ] Everything above is ticked
