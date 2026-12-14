@@ -15,6 +15,11 @@ export interface TickHandlerDeps {
    * none when the tick already ran an AI job (the one-AI-job-per-tick guard).
    */
   replan?(maxRuns: number): Promise<object>;
+  /**
+   * Filing older notes (Task 21.8) when there is no push: the same backfill
+   * slots the tick runs, so a person without notifications is filed too.
+   */
+  backfill?(): Promise<{ ai_ran: boolean }>;
 }
 
 /**
@@ -31,13 +36,18 @@ export async function handleTick(req: Request, d: TickHandlerDeps): Promise<Resp
     d.replan ? d.replan(maxRuns).catch(() => ({ failed: true })) : Promise.resolve(undefined);
   const pusher = await d.pusher().catch(() => null);
   if (!pusher) {
+    const backfill = d.backfill
+      ? await d.backfill().catch(() => ({ ai_ran: false, failed: true }))
+      : undefined;
     return json(
       {
         ok: false,
         error_code: 'not_configured',
         message: 'Push is not set up.',
         plan,
-        replan: await replan(1),
+        backfill,
+        // One AI job per tick: re-planning waits when the backfill made a call.
+        replan: await replan(backfill?.ai_ran ? 0 : 1),
       },
       200,
     );

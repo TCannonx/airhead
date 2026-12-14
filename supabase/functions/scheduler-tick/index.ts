@@ -11,7 +11,7 @@ import { lastWeekStart, runWeeklyReview } from '../weekly-review/run.ts';
 import { supabaseReviewStore } from '../weekly-review/store.ts';
 import { runScout } from '../scout/run.ts';
 import { supabaseScoutStore } from '../scout/store.ts';
-import { runTick, type TickStore } from './tick.ts';
+import { runBackfillSlots, runTick, type TickStore } from './tick.ts';
 import { drainPlanQueue, drainReplans, type PlanQueueStore, type ReplanStore } from './plan.ts';
 import { runPlanDay } from '../plan-day/run.ts';
 import { supabasePlanStore } from '../plan-day/store.ts';
@@ -31,6 +31,18 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const db = createClient(Deno.env.get('SUPABASE_URL') ?? '', SERVICE_KEY, {
   auth: { persistSession: false },
 });
+
+/** One backfill batch (Task 21.8), with the same deps as sorting. */
+const backfillJob = (userId: string) =>
+  runBackfill(
+    {
+      db,
+      ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
+      store: supabaseUsageStore(db),
+      embed: gteSmall,
+    },
+    userId,
+  );
 
 const store: TickStore = {
   // People with older notes still to file (Task 21.8), whether or not they get notifications.
@@ -289,6 +301,8 @@ Deno.serve((req) =>
     caller: supabaseCaller(db, isService),
     pusher: () => pusherFromEnv(),
     tick: (pusher) => tickNow(pusher),
+    // Without push, older notes are still filed (Task 21.8).
+    backfill: () => runBackfillSlots(new Date(), store, backfillJob),
     // Defaults for changed items (Task 13.3) and code-built pages (Task 14.3); neither stops the other.
     plan: async () => {
       const [plan, pages] = await Promise.allSettled([
@@ -430,16 +444,7 @@ function tickNow(pusher: Pusher) {
           { notify: true },
         ),
       // Filing older notes (Task 21.8), with the same deps as sorting.
-      backfill: (userId) =>
-        runBackfill(
-          {
-            db,
-            ai: anthropicClient(Deno.env.get('ANTHROPIC_API_KEY') || 'missing'),
-            store: supabaseUsageStore(db),
-            embed: gteSmall,
-          },
-          userId,
-        ),
+      backfill: backfillJob,
       // Scout (Task 8.11): its own AI job after the review, so the two never share a tick.
       scout: async (userId) => {
         await runScout(userId, 'weekly', {

@@ -72,6 +72,43 @@ begin
 end;
 $$;
 
+-- The dispatcher (pg_cron) also wakes the scheduler while older notes wait,
+-- so a person with no push device is filed too.
+create or replace function public.dispatch_scheduler_tick()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_key text;
+begin
+  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'project_url';
+  select decrypted_secret into v_key from vault.decrypted_secrets where name = 'service_role_key';
+  if v_url is null or v_key is null then
+    return false;
+  end if;
+  if not exists (select 1 from public.devices
+                  where receives_notifications and push_subscription is not null and deleted_at is null)
+     and not exists (select 1 from public.plan_queue)
+     and not exists (select 1 from public.page_queue)
+     -- Older notes to file (Task 21.8), whether or not anyone gets notifications.
+     and not exists (select 1 from public.items
+                      where meta_status is null and deleted_at is null
+                        and type <> 'list_entry' and status in ('open', 'done')) then
+    return false;
+  end if;
+  perform net.http_post(
+    url := rtrim(v_url, '/') || '/functions/v1/scheduler-tick',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || v_key),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 55000
+  );
+  return true;
+end;
+$$;
+
 revoke all on function public.backfill_users() from public, anon, authenticated;
 revoke all on function public.backfill_items(uuid, integer) from public, anon, authenticated;
 revoke all on function public.mark_meta_pending(uuid, uuid[]) from public, anon, authenticated;

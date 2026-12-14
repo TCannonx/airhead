@@ -630,30 +630,44 @@ export async function runTick(
     }
   }
 
-  // Filing older notes (Task 21.8): after everyone's own jobs, one batch per
-  // person per local hour, and only while no other AI job ran this tick.
-  if (extras.backfill && store.backfillUsers) {
-    const users = await store.backfillUsers().catch(() => []);
-    for (const u of users) {
-      if (report.ai_ran) break;
-      const tz = typeof u.settings.time_zone === 'string' ? u.settings.time_zone : 'Europe/Dublin';
-      const local = localNow(now, tz);
-      const name = `backfill:${local.hhmm.slice(0, 2)}`;
-      const claimed = await store.claimJob(u.user_id, name, local.date).catch(() => false);
-      if (!claimed) continue;
-      report.ai_ran = true;
-      report.jobs.push('backfill');
-      let failure: string | null = null;
-      try {
-        const out = (await extras.backfill(u.user_id)) as JobOutcome | null | undefined;
-        failure = typeof out?.failure === 'string' && out.failure ? out.failure : null;
-      } catch (e) {
-        failure = e instanceof Error ? e.message : String(e);
-      }
-      await store
-        .finishJob(u.user_id, name, local.date, failure === null, failure ?? undefined)
-        .catch(() => undefined);
+  // Filing older notes (Task 21.8): after everyone's own jobs, and only while
+  // no other AI job ran this tick.
+  if (extras.backfill) await runBackfillSlots(now, store, extras.backfill, report);
+  return report;
+}
+
+/**
+ * Filing older notes (Task 21.8): one batch per person per local hour
+ * (job backfill:HH), and none once an AI job ran this tick. Runs from the
+ * tick and, without push, from the handler, so everyone is filed.
+ */
+export async function runBackfillSlots(
+  now: Date,
+  store: Pick<TickStore, 'backfillUsers' | 'claimJob' | 'finishJob'>,
+  backfill: (userId: string) => JobResult,
+  report: { ai_ran: boolean; jobs: string[] } = { ai_ran: false, jobs: [] },
+): Promise<{ ai_ran: boolean; jobs: string[] }> {
+  if (!store.backfillUsers) return report;
+  const users = await store.backfillUsers().catch(() => []);
+  for (const u of users) {
+    if (report.ai_ran) break;
+    const tz = typeof u.settings.time_zone === 'string' ? u.settings.time_zone : 'Europe/Dublin';
+    const local = localNow(now, tz);
+    const name = `backfill:${local.hhmm.slice(0, 2)}`;
+    const claimed = await store.claimJob(u.user_id, name, local.date).catch(() => false);
+    if (!claimed) continue;
+    report.ai_ran = true;
+    report.jobs.push('backfill');
+    let failure: string | null = null;
+    try {
+      const out = (await backfill(u.user_id)) as JobOutcome | null | undefined;
+      failure = typeof out?.failure === 'string' && out.failure ? out.failure : null;
+    } catch (e) {
+      failure = e instanceof Error ? e.message : String(e);
     }
+    await store
+      .finishJob(u.user_id, name, local.date, failure === null, failure ?? undefined)
+      .catch(() => undefined);
   }
   return report;
 }

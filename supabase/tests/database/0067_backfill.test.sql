@@ -93,6 +93,14 @@ select is(
   (select meta_status from public.items where id = 'e0000000-0000-4000-8000-000000000677'),
   'confirmed', 'another person''s item is left alone');
 
+-- The dispatcher wakes the scheduler for older notes even with no push device
+-- (vault secrets are absent in tests, so it reports false; the check is the
+-- function body: it must look at items to file).
+select ok(
+  (select prosrc from pg_proc where proname = 'dispatch_scheduler_tick') like '%meta_status is null%',
+  'dispatch_scheduler_tick also wakes for items to file'
+);
+
 -- Service only.
 set local role authenticated;
 select throws_ok('select * from public.backfill_users()', '42501', null, 'backfill_users is service only');
