@@ -1037,3 +1037,60 @@ Deno.test('rejected finishJob calls never stop the tick or mark a success as fai
   assert(finishCalls.some((c) => c[1] === 'morning_brief' && c[3] === true));
   assert(finishCalls.every((c) => c[3] === true));
 });
+
+// Task 21.8: filing older notes, once per local hour, as an AI job.
+function withBackfill(m: ReturnType<typeof memory>, users = [U]) {
+  m.store.backfillUsers = () =>
+    Promise.resolve(
+      users.map((user_id) => ({ user_id, settings: { time_zone: 'Europe/Dublin' } })),
+    );
+  return m;
+}
+
+Deno.test('a backfill user claims backfill:HH once per local hour (Task 21.8)', async () => {
+  const m = withBackfill(memory({ settings: quietJobs }));
+  const ran: string[] = [];
+  const extras = { backfill: (u: string) => (ran.push(u), Promise.resolve({ failure: null })) };
+  await runTick(at('2026-12-10T14:05:00Z'), m.store, m.send, extras);
+  await runTick(at('2026-12-10T14:35:00Z'), m.store, m.send, extras);
+  const report = await runTick(at('2026-12-10T15:00:00Z'), m.store, m.send, extras);
+  assertEquals(ran, [U, U]);
+  assertEquals(
+    m.claims.filter((c) => c.startsWith('backfill')),
+    ['backfill:14', 'backfill:15'],
+  );
+  assert(report.ai_ran);
+  assert(report.jobs.includes('backfill'));
+  // A failure is recorded so the ledger retries it.
+  const failing = withBackfill(memory({ settings: quietJobs }));
+  await runTick(at('2026-12-10T09:00:00Z'), failing.store, failing.send, {
+    backfill: () => Promise.resolve({ failure: 'timeout' }),
+  });
+  assertEquals(failing.finished.at(-1), [U, 'backfill:09', '2026-12-10', false, 'timeout']);
+});
+
+Deno.test('backfill waits when another AI job ran this tick (Task 21.8)', async () => {
+  const m = withBackfill(memory({ settings: quietJobs }));
+  const ran: string[] = [];
+  // 03:30: the page summaries (an AI job) take this tick.
+  await runTick(at('2026-12-10T03:30:00Z'), m.store, m.send, {
+    pageSummaries: () => Promise.resolve(),
+    backfill: (u: string) => (ran.push(u), Promise.resolve({})),
+  });
+  assertEquals(ran, []);
+  assertEquals(
+    m.claims.filter((c) => c.startsWith('backfill')),
+    [],
+  );
+});
+
+Deno.test('no claim when backfillUsers is empty (Task 21.8)', async () => {
+  const m = withBackfill(memory({ settings: quietJobs }), []);
+  await runTick(at('2026-12-10T14:05:00Z'), m.store, m.send, {
+    backfill: () => Promise.resolve({}),
+  });
+  assertEquals(
+    m.claims.filter((c) => c.startsWith('backfill')),
+    [],
+  );
+});

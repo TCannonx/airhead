@@ -530,6 +530,33 @@ export function planAnswer(user) {
 }
 
 /**
+ * The backfill (Task 21.8): each note in <items> gets the folder its title's
+ * word names in the fixture (e.g. "Boiler" → Home) and its title as the about
+ * line, plus one answer for a note that was never sent.
+ */
+function backfillAnswer(user) {
+  const { folder_by_word, stray } = fixture('backfill');
+  const m = /<items>\n([\s\S]*?)\n<\/items>/.exec(user);
+  const items = m ? JSON.parse(m[1]) : [];
+  const results = items.map((i) => {
+    const word = Object.keys(folder_by_word).find((w) => i.title.includes(w));
+    return {
+      item_id: i.id,
+      meta: {
+        folder: word ? folder_by_word[word] : '',
+        new_folder: '',
+        about: i.title.slice(0, 80),
+        occurred_at: '',
+        related: [],
+      },
+      topics: [],
+      mentions: [],
+    };
+  });
+  return { results: [...results, stray] };
+}
+
+/**
  * Every structured-output task the functions send, found by the start of its
  * fixed system prompt. `answer` gets the user text and whether images were sent.
  */
@@ -605,6 +632,11 @@ export const TASKS = [
     task: 'timing_pref',
     prompt: 'You word one habit Airhead noticed',
     answer: () => fixture('timing-pref').output,
+  },
+  {
+    task: 'backfill_meta',
+    prompt: "You file a person's older notes",
+    answer: ({ user }) => backfillAnswer(user),
   },
   {
     task: 'summarise_note',

@@ -66,6 +66,32 @@ Deno.test('scheduler-tick: no push keys → 200 not_configured, nothing runs', a
 });
 
 Deno.test(
+  'scheduler-tick: without push keys the backfill still runs, and re-planning waits when it used the AI (Task 21.8)',
+  async () => {
+    const ran: string[] = [];
+    const deps = (aiRan: boolean) => ({
+      caller: fakeCaller,
+      pusher: () => Promise.resolve(null),
+      tick: () => (ran.push('tick'), Promise.resolve({})),
+      backfill: () => (ran.push('backfill'), Promise.resolve({ ai_ran: aiRan })),
+      replan: (max: number) => (ran.push(`replan:${max}`), Promise.resolve({})),
+    });
+    await handleTick(post({}, SERVICE), deps(true));
+    assertEquals(ran, ['backfill', 'replan:0']);
+    ran.length = 0;
+    await handleTick(post({}, SERVICE), deps(false));
+    assertEquals(ran, ['backfill', 'replan:1']);
+    // A failing backfill never stops the rest.
+    ran.length = 0;
+    await handleTick(post({}, SERVICE), {
+      ...deps(false),
+      backfill: () => Promise.reject(new Error('db down')),
+    });
+    assertEquals(ran, ['replan:1']);
+  },
+);
+
+Deno.test(
   'scheduler-tick: the plan queue drains even without push keys, before the tick',
   async () => {
     const ran: string[] = [];

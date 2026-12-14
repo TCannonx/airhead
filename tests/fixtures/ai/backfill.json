@@ -1,0 +1,16 @@
+{
+  "_comment": "Task 21.8: what the stand-in files older notes under. A title with one of these words goes in that folder; 'stray' is an answer for a note that was never sent, which the backfill must drop.",
+  "folder_by_word": { "Boiler": "Home", "Invoice": "Work" },
+  "stray": {
+    "item_id": "not-a-sent-note",
+    "meta": {
+      "folder": "Work",
+      "new_folder": "",
+      "about": "Never sent",
+      "occurred_at": "",
+      "related": []
+    },
+    "topics": [],
+    "mentions": []
+  }
+}

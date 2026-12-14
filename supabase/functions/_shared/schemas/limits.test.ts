@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 import { zodOutputFormat } from 'npm:@anthropic-ai/sdk@1.6.0/helpers/zod';
 import { countUnionParams, MAX_UNION_PARAMS } from './limits.ts';
-import { readAction, SortResult } from './sort.ts';
+import { BackfillResult, readAction, SortResult } from './sort.ts';
 
 Deno.test('the sorting output schema stays within the API union-parameter limit', () => {
   const format = zodOutputFormat(SortResult) as unknown as { schema: unknown };
@@ -73,4 +73,10 @@ Deno.test('every AI output schema stays within the union-parameter limit', () =>
     );
     assert(n <= MAX_UNION_PARAMS, `${name}: ${n} union params (limit ${MAX_UNION_PARAMS})`);
   }
+});
+
+Deno.test('the backfill output schema stays within the API union-parameter limit', () => {
+  const format = zodOutputFormat(BackfillResult) as unknown as { schema: unknown };
+  const n = countUnionParams(format.schema);
+  assert(n <= MAX_UNION_PARAMS, `${n} union params (limit ${MAX_UNION_PARAMS})`);
 });

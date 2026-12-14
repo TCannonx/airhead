@@ -47,10 +47,14 @@ export const JOB_LABELS: Record<string, string> = {
   checklist: 'Checklist reminder',
   slip: 'Slipped tasks reminder',
   leave_runout: 'Leave run-out reminder',
+  backfill: 'Filing older notes',
 };
 
+/** A job's name without its slot: "backfill:14" is one of 24 hourly backfill slots (Task 21.8). */
+const baseJob = (job: string) => job.split(':')[0] ?? job;
+
 export function jobLabel(job: string): string {
-  const known = JOB_LABELS[job];
+  const known = JOB_LABELS[baseJob(job)];
   if (known) return known;
   const words = job.replace(/_/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -97,7 +101,8 @@ export function classifyStatus(
         ? `Background jobs haven't run since ${sinceLabel(last_run_at)}`
         : null;
   const byJob = new Map<string, JobRow[]>();
-  for (const j of jobs) byJob.set(j.job, [...(byJob.get(j.job) ?? []), j]);
+  // Slots of one job ("backfill:14", "backfill:15") count as that job.
+  for (const j of jobs) byJob.set(baseJob(j.job), [...(byJob.get(baseJob(j.job)) ?? []), j]);
 
   const errors: StatusReport['failing'] = [];
   const warnings: StatusReport['failing'] = [];
