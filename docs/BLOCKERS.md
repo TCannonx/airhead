@@ -2,6 +2,23 @@
 
 ## Waiting for the user
 
+### Stage 3 ready for device testing on dev
+
+Stage 3 of the second-brain overhaul (Phase 21 in `docs/PLAN.md`) is merged and on dev:
+- Folders in Library (with counts, subfolders and a folder page), Recent, and quick facts (secret ones masked, never sent to the AI).
+- Sorting files each capture with a folder, an about line, when it happened and links to related notes, and asks at most one question.
+- Item and note pages show Properties, Linked and Mentioned in, and one optional question.
+- Older notes are filed by a backfill, one batch an hour.
+
+The last merged PR is #247, and every CI job passed on it, including the e2e sync tests.
+
+1. Work through "Stage 3 — Second-brain data" in `docs/MANUAL-CHECKLIST.md`.
+2. Manual only:
+   - copying a fact on iOS Safari (a home-screen app);
+   - the backfill's real cost (`ai_usage` rows for `backfill_meta` on dev; expected €1–3).
+
+Live waits for a `v*` tag, as always.
+
 ### Stage 2 ready for device testing on dev
 
 Stage 2 of the second-brain overhaul (Phase 20 in `docs/PLAN.md`) is merged and on dev: four tabs (Capture, Today, Library, Ask) with a gear in the header, a Capture that is only the box and buttons, Today in three sections, one Suggestions page with Done by Airhead and Undo, Unfiled at the top of Library, Settings in three groups with search, and six Labs that are off by default. The last merged PR is #236 and every CI job passed on it, including the e2e sync tests.

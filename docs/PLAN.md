@@ -730,7 +730,7 @@ Folders, quick facts (secret values never sent to AI), metadata columns, item_li
 - [x] **21.6 Folder page, filing settings and new-folder suggestions.** `/library/folder/:id`, Settings › Folders and quick facts, the Filing and questions settings, and the "New folder" Suggestion card.
 - [x] **21.7 Note page: properties, Linked, Mentioned in and the one question.** Breadcrumb, editable When / People / About / Tags / Folder, links both ways, "Airhead asks · optional", the receipt folded after a day.
 - [x] **21.8 Backfill existing notes as confirmed.** One batch per hour through the job ledger, within the monthly cap, with no review queue and no questions.
-- [ ] **21.9 Stage 3 release.** Test matrix, checklist, BLOCKERS, UI.md.
+- [x] **21.9 Stage 3 release.** Test matrix, checklist, BLOCKERS, UI.md.
 
 ### Phase 22: Recall (stage 4) — plan to be written
 

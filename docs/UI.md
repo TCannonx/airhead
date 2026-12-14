@@ -88,3 +88,35 @@ System font: SF Pro on Apple devices (`-apple-system`), Segoe UI on Windows.
 - Confirmation after an action → `Toast`; an error the person must read → inline text with `role="alert"`.
 - Nothing to show → `EmptyState`, never a blank page.
 - A list of things to act on (captures, suggestions, tasks) → one `GroupedList` under a `Section`, each row with its title, a footnote line and a row of `sm` buttons; not a stack of tinted cards.
+
+## Second brain (Stage 3)
+
+- **Library**, top to bottom:
+  - search;
+  - Unfiled (only while captures wait);
+  - Quick facts: up to four tiles, then "All facts";
+  - Folders: a `GroupedList` of the person's folders, each row showing its count and unread dot, with its subfolders' names as the footnote;
+  - Recent: the newest items, with "All" opening `/library/all`;
+  - To flesh out, then the other rows.
+- **Folder page** (`/library/folder/:id`):
+  - a breadcrumb (`nav` "Breadcrumb": Library › parent › folder);
+  - Subfolders, then Items (People for the People smart folder);
+  - three header buttons: Rename, New subfolder, Delete folder. Smart folders have no Delete.
+- **Item page**, in this order:
+  - breadcrumb and title;
+  - Properties: a `GroupedList` of When, People, About, Tags and Folder. Each row has an "Edit X" button that opens a `Sheet`.
+    - While Airhead's values are only proposed, the list shows "Suggested by Airhead" and a Looks right button.
+    - A person with a page links to it.
+  - What you wrote: the capture's text, unchanged;
+  - Airhead asks · optional: one question at most, with chips and Skip;
+  - Linked and Mentioned in: each row has the other note's type and reason, and a "Remove link to X" button. "Link to…" opens a search `Sheet`.
+  - What Airhead did: open on the first day, then one line, "What Airhead did · 1 Dec", that opens on a tap;
+  - then the type's own parts.
+- **Note page**:
+  - the breadcrumb at the top;
+  - Properties folded in a "Properties" disclosure above the editor, so the writing page does not move;
+  - the question and the links below the editor.
+- **Fact tiles and cards**: `role="group"`, labelled "Quick fact: <label>", with a Copy button.
+  - A secret value shows as `••••`. A tap reveals it for 10 seconds and copies it.
+  - On a fact's page, a Secret switch (`Toggle`) sits under the card.
+  - A secret value is never in search results, an Ask prompt or any AI call.
